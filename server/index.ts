@@ -1,0 +1,179 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import cors from 'cors';
+import express from 'express';
+import { generateContextualFollowUp, generateFullOutreach } from './aiOutreach.ts';
+import { getIntegrationsStatus, loadEnv, saveEnvKeys } from './envStore.ts';
+import { searchGooglePlaces } from './googlePlaces.ts';
+import { lookupInstagramBusinessProfile } from './instagramApi.ts';
+
+loadEnv();
+
+const app = express();
+const PORT = Number(process.env.PORT || process.env.API_PORT || 3001);
+
+app.use(cors());
+app.use(express.json({ limit: '2mb' }));
+
+// Health & integrations status
+app.get('/api/health', (_req, res) => {
+  res.json({ ok: true, service: 'lead-scanner-lite-api' });
+});
+
+app.get('/api/config/status', (_req, res) => {
+  res.json(getIntegrationsStatus());
+});
+
+app.post('/api/config/keys', (req, res) => {
+  try {
+    const body = (req.body || {}) as Record<string, string | undefined>;
+    saveEnvKeys(body);
+    res.json({
+      ok: true,
+      status: getIntegrationsStatus(),
+    });
+  } catch (error) {
+    res.status(500).json({
+      error: error instanceof Error ? error.message : 'Erro ao salvar configurações.',
+    });
+  }
+});
+
+// Google Places API (New) — Prospecção Google Maps
+app.post('/api/google-places/search', async (req, res) => {
+  try {
+    const apiKey = process.env.GOOGLE_PLACES_API_KEY?.trim();
+    if (!apiKey) {
+      res.status(400).json({
+        code: 'MISSING_API_KEY',
+        keyName: 'GOOGLE_PLACES_API_KEY',
+        error:
+          'Chave GOOGLE_PLACES_API_KEY não configurada. Adicione sua chave da Google Places API (New) em Configurações para pesquisar empresas reais.',
+      });
+      return;
+    }
+
+    const { niche, city, state, maxResults } = req.body as {
+      niche?: string;
+      city?: string;
+      state?: string;
+      maxResults?: number;
+    };
+
+    if (!niche?.trim() || !city?.trim() || !state?.trim()) {
+      res.status(400).json({
+        error: 'Informe nicho empresarial, cidade e estado para realizar a busca.',
+      });
+      return;
+    }
+
+    const result = await searchGooglePlaces(
+      { niche, city, state, maxResults: maxResults || 20 },
+      apiKey
+    );
+
+    res.json(result);
+  } catch (error) {
+    res.status(502).json({
+      error: error instanceof Error ? error.message : 'Falha ao consultar Google Places API.',
+    });
+  }
+});
+
+// Instagram Graph API — Consulta autorizada Business Discovery
+app.post('/api/instagram/lookup', async (req, res) => {
+  try {
+    const accessToken = process.env.INSTAGRAM_ACCESS_TOKEN?.trim();
+    const businessAccountId = process.env.INSTAGRAM_BUSINESS_ACCOUNT_ID?.trim();
+
+    if (!accessToken || !businessAccountId) {
+      res.status(400).json({
+        code: 'MISSING_API_KEY',
+        keyName: 'INSTAGRAM_ACCESS_TOKEN e INSTAGRAM_BUSINESS_ACCOUNT_ID',
+        error:
+          'Credenciais da Instagram Graph API (Business Discovery) não configuradas. Configure em Configurações ou utilize o cadastro manual / importação CSV.',
+      });
+      return;
+    }
+
+    const { username } = req.body as { username?: string };
+    if (!username?.trim()) {
+      res.status(400).json({ error: 'Informe um @usuário ou link do perfil do Instagram.' });
+      return;
+    }
+
+    const profile = await lookupInstagramBusinessProfile(username, accessToken, businessAccountId);
+    res.json({ profile });
+  } catch (error) {
+    res.status(502).json({
+      error: error instanceof Error ? error.message : 'Falha ao consultar Instagram Graph API.',
+    });
+  }
+});
+
+// Inteligência Artificial — Gerador de Abordagens e Follow-up Contextual
+app.post('/api/ai/generate-outreach', async (req, res) => {
+  try {
+    const { lead, conversations, mode, customContext } = req.body as {
+      lead?: Record<string, unknown>;
+      conversations?: Array<{
+        channel: string;
+        direction: 'outbound' | 'inbound';
+        message: string;
+        sent_at: string;
+      }>;
+      mode?: 'full' | 'followup_contextual';
+      customContext?: string;
+    };
+
+    if (!lead || !lead.company_name) {
+      res.status(400).json({ error: 'Selecione um lead válido para gerar a abordagem.' });
+      return;
+    }
+
+    if (mode === 'followup_contextual') {
+      const result = await generateContextualFollowUp(
+        lead as unknown as Parameters<typeof generateContextualFollowUp>[0],
+        conversations || [],
+        customContext
+      );
+      res.json(result);
+      return;
+    }
+
+    const result = await generateFullOutreach(
+      lead as unknown as Parameters<typeof generateFullOutreach>[0],
+      conversations || [],
+      customContext
+    );
+    res.json(result);
+  } catch (error) {
+    const err = error as Error & { code?: string };
+    if (err.code === 'MISSING_API_KEY') {
+      res.status(400).json({
+        code: 'MISSING_API_KEY',
+        keyName: 'OPENAI_API_KEY ou GEMINI_API_KEY',
+        error: err.message,
+      });
+      return;
+    }
+    res.status(502).json({
+      error: err.message || 'Falha ao gerar mensagens com IA.',
+    });
+  }
+});
+
+// Em produção, servir o bundle React compilado em dist/
+if (process.env.NODE_ENV === 'production') {
+  const distPath = path.resolve(process.cwd(), 'dist');
+  if (fs.existsSync(distPath)) {
+    app.use(express.static(distPath));
+    app.get('/{*splat}', (_req, res) => {
+      res.sendFile(path.join(distPath, 'index.html'));
+    });
+  }
+}
+
+app.listen(PORT, () => {
+  console.log(`[Lead Scanner Lite API] rodando em http://localhost:${PORT}`);
+});

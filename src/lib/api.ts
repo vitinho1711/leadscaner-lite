@@ -1,0 +1,100 @@
+import type {
+  Conversation,
+  GeneratedOutreachBundle,
+  GoogleMapsCandidate,
+  InstagramCandidate,
+  IntegrationsStatus,
+  Lead,
+} from '../types';
+
+export class ApiError extends Error {
+  code?: string;
+  keyName?: string;
+
+  constructor(message: string, code?: string, keyName?: string) {
+    super(message);
+    this.code = code;
+    this.keyName = keyName;
+  }
+}
+
+async function requestJson<T>(url: string, options?: RequestInit): Promise<T> {
+  const response = await fetch(url, {
+    headers: { 'Content-Type': 'application/json' },
+    ...options,
+  });
+
+  const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+
+  if (!response.ok) {
+    throw new ApiError(
+      String(data.error || `Erro na requisição (${response.status})`),
+      data.code ? String(data.code) : undefined,
+      data.keyName ? String(data.keyName) : undefined
+    );
+  }
+
+  return data as T;
+}
+
+export async function fetchIntegrationsStatus(): Promise<IntegrationsStatus> {
+  return requestJson<IntegrationsStatus>('/api/config/status');
+}
+
+export async function saveApiKeys(keys: Record<string, string | undefined>): Promise<{
+  ok: boolean;
+  status: IntegrationsStatus;
+}> {
+  return requestJson('/api/config/keys', {
+    method: 'POST',
+    body: JSON.stringify(keys),
+  });
+}
+
+export async function searchGoogleMapsLeads(params: {
+  niche: string;
+  city: string;
+  state: string;
+  maxResults: number;
+}): Promise<{ results: GoogleMapsCandidate[]; queriesExecuted: number }> {
+  return requestJson('/api/google-places/search', {
+    method: 'POST',
+    body: JSON.stringify(params),
+  });
+}
+
+export async function lookupInstagramProfile(username: string): Promise<{
+  profile: Omit<InstagramCandidate, 'niche' | 'city' | 'status'>;
+}> {
+  return requestJson('/api/instagram/lookup', {
+    method: 'POST',
+    body: JSON.stringify({ username }),
+  });
+}
+
+export async function generateAiOutreach(params: {
+  lead: Lead;
+  conversations: Conversation[];
+  customContext?: string;
+}): Promise<GeneratedOutreachBundle> {
+  return requestJson<GeneratedOutreachBundle>('/api/ai/generate-outreach', {
+    method: 'POST',
+    body: JSON.stringify({ ...params, mode: 'full' }),
+  });
+}
+
+export async function generateAiFollowUp(params: {
+  lead: Lead;
+  conversations: Conversation[];
+  customContext?: string;
+}): Promise<{
+  opportunity_summary: string;
+  provider: string;
+  model: string;
+  message: string;
+}> {
+  return requestJson('/api/ai/generate-outreach', {
+    method: 'POST',
+    body: JSON.stringify({ ...params, mode: 'followup_contextual' }),
+  });
+}
