@@ -3,6 +3,7 @@ export interface GooglePlacesSearchRequest {
   city: string;
   state: string;
   maxResults?: number;
+  onlyWithoutWebsite?: boolean;
 }
 
 export interface GooglePlaceLead {
@@ -86,19 +87,18 @@ function mapPlace(place: PlacesApiPlace, niche: string, city: string, state: str
 async function fetchPlacesTextQuery(
   apiKey: string,
   textQuery: string,
-  remainingLimit: number
+  maxPages = 3
 ): Promise<PlacesApiPlace[]> {
   const collected: PlacesApiPlace[] = [];
   let pageToken: string | undefined;
   let pagesFetched = 0;
 
-  while (collected.length < remainingLimit && pagesFetched < 3) {
-    const pageSize = Math.min(20, remainingLimit - collected.length);
+  while (pagesFetched < maxPages) {
     const body: Record<string, unknown> = {
       textQuery,
       languageCode: 'pt-BR',
       regionCode: 'BR',
-      pageSize,
+      pageSize: 20,
     };
     if (pageToken) {
       body.pageToken = pageToken;
@@ -139,11 +139,17 @@ async function fetchPlacesTextQuery(
 export async function searchGooglePlaces(
   params: GooglePlacesSearchRequest,
   apiKey: string
-): Promise<{ results: GooglePlaceLead[]; queriesExecuted: number }> {
+): Promise<{
+  results: GooglePlaceLead[];
+  queriesExecuted: number;
+  totalScanned: number;
+  excludedWithSite: number;
+}> {
   const niche = params.niche.trim();
   const city = params.city.trim();
   const state = params.state.trim().toUpperCase();
   const maxResults = Math.max(1, Math.min(120, Number(params.maxResults) || 20));
+  const onlyWithoutWebsite = params.onlyWithoutWebsite !== false;
 
   const queryVariants = [
     `${niche} em ${city} ${state}`,
@@ -152,37 +158,54 @@ export async function searchGooglePlaces(
     `${niche} zona norte ${city} ${state}`,
     `${niche} zona oeste ${city} ${state}`,
     `${niche} zona leste ${city} ${state}`,
+    `${niche} bairro ${city} ${state}`,
+    `${niche} perto de ${city} ${state}`,
   ];
 
-  const byPlaceId = new Map<string, GooglePlaceLead>();
+  const seenPlaceIds = new Set<string>();
+  const matched = new Map<string, GooglePlaceLead>();
+  let excludedWithSite = 0;
   let queriesExecuted = 0;
 
   for (const textQuery of queryVariants) {
-    if (byPlaceId.size >= maxResults) break;
-    const remaining = maxResults - byPlaceId.size;
-    const rawPlaces = await fetchPlacesTextQuery(apiKey, textQuery, remaining);
+    if (matched.size >= maxResults) break;
+
+    const rawPlaces = await fetchPlacesTextQuery(apiKey, textQuery, 3);
     queriesExecuted += 1;
 
+    let addedUniqueInQuery = 0;
     for (const place of rawPlaces) {
       const mapped = mapPlace(place, niche, city, state);
-      if (!byPlaceId.has(mapped.google_place_id)) {
-        byPlaceId.set(mapped.google_place_id, mapped);
+      if (seenPlaceIds.has(mapped.google_place_id)) continue;
+      seenPlaceIds.add(mapped.google_place_id);
+      addedUniqueInQuery += 1;
+
+      if (onlyWithoutWebsite && mapped.has_website) {
+        excludedWithSite += 1;
+        continue;
       }
-      if (byPlaceId.size >= maxResults) break;
+
+      matched.set(mapped.google_place_id, mapped);
+      if (matched.size >= maxResults) break;
     }
 
-    // Se a primeira consulta já devolveu poucos resultados, não gastar cota à toa
-    if (queriesExecuted === 1 && rawPlaces.length < 18) {
+    // Se a primeira consulta retornou muito poucos lugares na cidade, evita consultas extras vazias
+    if (queriesExecuted === 1 && rawPlaces.length < 15) {
       break;
     }
 
-    if (byPlaceId.size < maxResults) {
+    // Se uma consulta adicional não trouxe nenhum lugar novo, encerra para poupar cota
+    if (queriesExecuted > 2 && addedUniqueInQuery === 0) {
+      break;
+    }
+
+    if (matched.size < maxResults) {
       await sleep(250);
     }
   }
 
   // Prioriza empresas SEM site e com maior relevância (avaliações)
-  const results = Array.from(byPlaceId.values()).sort((a, b) => {
+  const results = Array.from(matched.values()).sort((a, b) => {
     if (a.has_website !== b.has_website) {
       return a.has_website ? 1 : -1;
     }
@@ -192,5 +215,10 @@ export async function searchGooglePlaces(
     return (b.google_rating ?? 0) - (a.google_rating ?? 0);
   });
 
-  return { results, queriesExecuted };
+  return {
+    results,
+    queriesExecuted,
+    totalScanned: seenPlaceIds.size,
+    excludedWithSite,
+  };
 }

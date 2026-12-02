@@ -1,17 +1,39 @@
-import React, { useState } from 'react';
+import React, { Suspense, lazy, useState } from 'react';
 import { Loader2, Menu, Radar } from 'lucide-react';
 import { AuthScreen } from './components/auth/AuthScreen';
 import { LeadDetailModal } from './components/crm/LeadDetailModal';
 import { Sidebar } from './components/layout/Sidebar';
 import { ToastContainer } from './components/ui/Toast';
 import { AppProvider, useApp } from './context/AppContext';
-import { AiOutreachPage } from './pages/AiOutreachPage';
-import { CrmKanbanPage } from './pages/CrmKanbanPage';
-import { DashboardPage } from './pages/DashboardPage';
-import { FollowUpsPage } from './pages/FollowUpsPage';
-import { GoogleMapsPage } from './pages/GoogleMapsPage';
-import { InstagramPage } from './pages/InstagramPage';
-import { SettingsPage } from './pages/SettingsPage';
+
+const DashboardPage = lazy(() =>
+  import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage }))
+);
+const GoogleMapsPage = lazy(() =>
+  import('./pages/GoogleMapsPage').then((m) => ({ default: m.GoogleMapsPage }))
+);
+const InstagramPage = lazy(() =>
+  import('./pages/InstagramPage').then((m) => ({ default: m.InstagramPage }))
+);
+const AiOutreachPage = lazy(() =>
+  import('./pages/AiOutreachPage').then((m) => ({ default: m.AiOutreachPage }))
+);
+const CrmKanbanPage = lazy(() =>
+  import('./pages/CrmKanbanPage').then((m) => ({ default: m.CrmKanbanPage }))
+);
+const FollowUpsPage = lazy(() =>
+  import('./pages/FollowUpsPage').then((m) => ({ default: m.FollowUpsPage }))
+);
+const SettingsPage = lazy(() =>
+  import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage }))
+);
+
+const PageLoader: React.FC = () => (
+  <div className="flex items-center justify-center py-20 text-xs text-[#9299A3] gap-2.5">
+    <Loader2 className="h-4 w-4 animate-spin text-[#C5A46D]" />
+    Carregando módulo...
+  </div>
+);
 
 const AppShell: React.FC = () => {
   const { activePage, supabaseConfigured, authLoading, user } = useApp();
@@ -61,13 +83,15 @@ const AppShell: React.FC = () => {
         </header>
 
         <main className="flex-1 p-5 sm:p-7 lg:p-8 max-w-[1600px] w-full mx-auto">
-          {activePage === 'dashboard' && <DashboardPage />}
-          {activePage === 'google-maps' && <GoogleMapsPage />}
-          {activePage === 'instagram' && <InstagramPage />}
-          {activePage === 'ai-outreach' && <AiOutreachPage />}
-          {activePage === 'crm' && <CrmKanbanPage />}
-          {activePage === 'follow-ups' && <FollowUpsPage />}
-          {activePage === 'settings' && <SettingsPage />}
+          <Suspense fallback={<PageLoader />}>
+            {activePage === 'dashboard' && <DashboardPage />}
+            {activePage === 'google-maps' && <GoogleMapsPage />}
+            {activePage === 'instagram' && <InstagramPage />}
+            {activePage === 'ai-outreach' && <AiOutreachPage />}
+            {activePage === 'crm' && <CrmKanbanPage />}
+            {activePage === 'follow-ups' && <FollowUpsPage />}
+            {activePage === 'settings' && <SettingsPage />}
+          </Suspense>
         </main>
       </div>
 

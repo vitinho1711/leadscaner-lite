@@ -62,11 +62,14 @@ export const InstagramPage: React.FC = () => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [csvRows, setCsvRows] = useState<InstagramCandidate[]>([]);
   const [csvFileName, setCsvFileName] = useState<string | null>(null);
+  const [csvOnlyWithoutSite, setCsvOnlyWithoutSite] = useState(true);
   const [importingCsv, setImportingCsv] = useState(false);
 
   // Directory filters
   const [dirSearch, setDirSearch] = useState('');
-  const [dirSiteFilter, setDirSiteFilter] = useState<'all' | 'without_site' | 'with_site'>('all');
+  const [dirSiteFilter, setDirSiteFilter] = useState<'all' | 'without_site' | 'with_site'>(
+    'without_site'
+  );
 
   const instagramLeads = useMemo(() => {
     return leads
@@ -218,9 +221,16 @@ export const InstagramPage: React.FC = () => {
   }, [csvRows, leads]);
 
   const handleImportCsv = async () => {
-    const newRows = enrichedCsvRows.filter((r) => !r.alreadyInCrm);
+    const newRows = enrichedCsvRows.filter(
+      (r) => !r.alreadyInCrm && (!csvOnlyWithoutSite || !r.website)
+    );
     if (newRows.length === 0) {
-      showToast('Todos os perfis do CSV já estão cadastrados no CRM.', 'info');
+      showToast(
+        csvOnlyWithoutSite
+          ? 'Nenhum novo perfil SEM site encontrado no CSV.'
+          : 'Todos os perfis do CSV já estão cadastrados no CRM.',
+        'info'
+      );
       return;
     }
     setImportingCsv(true);
@@ -655,14 +665,30 @@ export const InstagramPage: React.FC = () => {
 
           {enrichedCsvRows.length > 0 && (
             <div className="space-y-3">
-              <div className="flex items-center justify-between flex-wrap gap-2">
-                <p className="text-xs text-[#9299A3]">
-                  <strong className="text-[#F5F5F5]">{enrichedCsvRows.length}</strong> linha(s)
-                  detectada(s) •{' '}
-                  <strong className="text-[#C5A46D]">
-                    {enrichedCsvRows.filter((r) => !r.alreadyInCrm).length} novo(s)
-                  </strong>
-                </p>
+              <div className="flex items-center justify-between flex-wrap gap-3">
+                <div className="flex items-center gap-4 flex-wrap">
+                  <p className="text-xs text-[#9299A3]">
+                    <strong className="text-[#F5F5F5]">{enrichedCsvRows.length}</strong> linha(s)
+                    detectada(s) •{' '}
+                    <strong className="text-[#C5A46D]">
+                      {
+                        enrichedCsvRows.filter(
+                          (r) => !r.alreadyInCrm && (!csvOnlyWithoutSite || !r.website)
+                        ).length
+                      }{' '}
+                      novo(s) elegível(is)
+                    </strong>
+                  </p>
+                  <label className="inline-flex items-center gap-2 text-xs text-[#F5F5F5] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={csvOnlyWithoutSite}
+                      onChange={(e) => setCsvOnlyWithoutSite(e.target.checked)}
+                      className="rounded border-[#343A43] accent-[#C5A46D]"
+                    />
+                    Importar apenas SEM site na bio
+                  </label>
+                </div>
                 <button
                   type="button"
                   disabled={importingCsv}

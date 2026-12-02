@@ -25,6 +25,7 @@ export const GoogleMapsPage: React.FC = () => {
   const [city, setCity] = useState('');
   const [stateUf, setStateUf] = useState('SP');
   const [maxResults, setMaxResults] = useState(40);
+  const [onlyWithoutWebsite, setOnlyWithoutWebsite] = useState(true);
 
   const [searching, setSearching] = useState(false);
   const [importing, setImporting] = useState(false);
@@ -33,10 +34,12 @@ export const GoogleMapsPage: React.FC = () => {
 
   const [results, setResults] = useState<GoogleMapsCandidate[]>([]);
   const [queriesExecuted, setQueriesExecuted] = useState(0);
+  const [totalScanned, setTotalScanned] = useState(0);
+  const [excludedWithSite, setExcludedWithSite] = useState(0);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
   // Filters
-  const [siteFilter, setSiteFilter] = useState<'all' | 'without_site' | 'with_site'>('all');
+  const [siteFilter, setSiteFilter] = useState<'all' | 'without_site' | 'with_site'>('without_site');
   const [phoneFilter, setPhoneFilter] = useState<'all' | 'with_phone' | 'without_phone'>('all');
   const [crmFilter, setCrmFilter] = useState<'all' | 'new_lead' | 'already_saved'>('all');
 
@@ -86,9 +89,13 @@ export const GoogleMapsPage: React.FC = () => {
         city: city.trim(),
         state: stateUf,
         maxResults,
+        onlyWithoutWebsite,
       });
       setResults(data.results);
       setQueriesExecuted(data.queriesExecuted);
+      setTotalScanned(data.totalScanned);
+      setExcludedWithSite(data.excludedWithSite);
+      setSiteFilter(onlyWithoutWebsite ? 'without_site' : 'all');
 
       // Pré-seleciona empresas sem site que ainda não estão no CRM
       const autoSelected = new Set<string>();
@@ -103,7 +110,9 @@ export const GoogleMapsPage: React.FC = () => {
       }
       setSelectedIds(autoSelected);
       showToast(
-        `${data.results.length} empresas encontradas (${data.results.filter((r) => !r.has_website).length} sem site).`,
+        onlyWithoutWebsite
+          ? `${data.results.length} empresa(s) SEM site encontradas (${data.excludedWithSite} com site descartadas).`
+          : `${data.results.length} empresas encontradas (${data.results.filter((r) => !r.has_website).length} sem site).`,
         'success'
       );
     } catch (err) {
@@ -321,9 +330,18 @@ export const GoogleMapsPage: React.FC = () => {
         </div>
 
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
-          <p className="text-xs text-[#9299A3]">
-            Empresas sem site são posicionadas automaticamente no topo da lista.
-          </p>
+          <label className="inline-flex items-center gap-2.5 text-xs text-[#F5F5F5] cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={onlyWithoutWebsite}
+              onChange={(e) => setOnlyWithoutWebsite(e.target.checked)}
+              className="h-4 w-4 rounded border-[#343A43] bg-[#090A0C] accent-[#C5A46D] cursor-pointer"
+            />
+            <span>
+              Trazer <strong className="text-[#C5A46D]">apenas empresas SEM site</strong>{' '}
+              <span className="text-[#9299A3]">(descarta automaticamente quem já possui site)</span>
+            </span>
+          </label>
           <button
             type="submit"
             disabled={searching}
@@ -332,7 +350,7 @@ export const GoogleMapsPage: React.FC = () => {
             {searching ? (
               <>
                 <Loader2 className="h-4 w-4 animate-spin" />
-                Buscando na Places API...
+                Buscando empresas sem site...
               </>
             ) : (
               <>
@@ -388,8 +406,11 @@ export const GoogleMapsPage: React.FC = () => {
                 </option>
               </select>
 
-              <span className="text-[11px] text-[#68707C] ml-1">
-                {queriesExecuted} consulta(s) API • Exibindo {filteredResults.length}
+              <span className="text-[11px] text-[#9299A3] ml-1">
+                {totalScanned > 0
+                  ? `${totalScanned} analisadas • ${excludedWithSite} com site descartadas • `
+                  : ''}
+                {queriesExecuted} consulta(s) • Exibindo {filteredResults.length}
               </span>
             </div>
 

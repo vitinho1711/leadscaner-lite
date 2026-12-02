@@ -53,11 +53,12 @@ app.post('/api/google-places/search', async (req, res) => {
       return;
     }
 
-    const { niche, city, state, maxResults } = req.body as {
+    const { niche, city, state, maxResults, onlyWithoutWebsite } = req.body as {
       niche?: string;
       city?: string;
       state?: string;
       maxResults?: number;
+      onlyWithoutWebsite?: boolean;
     };
 
     if (!niche?.trim() || !city?.trim() || !state?.trim()) {
@@ -68,7 +69,13 @@ app.post('/api/google-places/search', async (req, res) => {
     }
 
     const result = await searchGooglePlaces(
-      { niche, city, state, maxResults: maxResults || 20 },
+      {
+        niche,
+        city,
+        state,
+        maxResults: maxResults || 20,
+        onlyWithoutWebsite: onlyWithoutWebsite !== false,
+      },
       apiKey
     );
 

@@ -56,7 +56,13 @@ export async function searchGoogleMapsLeads(params: {
   city: string;
   state: string;
   maxResults: number;
-}): Promise<{ results: GoogleMapsCandidate[]; queriesExecuted: number }> {
+  onlyWithoutWebsite?: boolean;
+}): Promise<{
+  results: GoogleMapsCandidate[];
+  queriesExecuted: number;
+  totalScanned: number;
+  excludedWithSite: number;
+}> {
   return requestJson('/api/google-places/search', {
     method: 'POST',
     body: JSON.stringify(params),
