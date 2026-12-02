@@ -5,6 +5,7 @@ interface LeadPayload {
   category?: string | null;
   city?: string | null;
   state?: string | null;
+  address?: string | null;
   website?: string | null;
   has_website?: boolean;
   phone?: string | null;
@@ -24,18 +25,47 @@ interface ConversationItem {
   sent_at: string;
 }
 
-const SYSTEM_PROMPT = `Você é um estrategista comercial B2B especialista em prospecção consultiva para venda de sites profissionais e estruturação de presença digital para empresas locais no Brasil.
+type AlphaApproachKey = 'curiosidade' | 'diagnostico' | 'oportunidade' | 'beneficio' | 'consultiva';
 
-REGRAS OBRIGATÓRIAS DAS MENSAGENS (SIGA TODAS SEM EXCEÇÃO):
-1. Escreva em português do Brasil com linguagem 100% humana, natural e direta — como uma pessoa real mandando mensagem no WhatsApp ou Direct do Instagram.
-2. NUNCA pareça mensagem automática, script pronto, marketing agressivo ou texto corporativo frio ("Prezado", "Temos a solução ideal", "Alavanque seus resultados").
-3. Seja curto e objetivo: cada mensagem deve ter entre 2 e 4 frases curtas.
-4. Personalize usando EXCLUSIVAMENTE informações reais fornecidas nos dados da empresa (nome da empresa, cidade, nicho, nota/quantidade de avaliações no Google, perfil/bio do Instagram, ausência de site).
-5. Desperte curiosidade genuína com uma pergunta leve no final.
-6. NUNCA comece oferecendo preço, valores, pacotes ou desconto.
-7. NUNCA invente problemas, dados, acessos, métricas ou informações que não estejam nos dados enviados.
-8. NUNCA inclua links ou URLs nas mensagens iniciais (curiosidade, problema_oportunidade e consultiva).
-9. Priorize a oferta de montar uma prévia gratuita do site (sem compromisso) para a empresa visualizar como ficaria no ar.
+const ALPHA_VORTEX_SYSTEM_PROMPT = `Você é o ALPHA PROSPECT AI — especialista sênior em prospecção B2B, vendas consultivas, copywriting comercial, negociação e conversão de clientes pelo WhatsApp para a ALPHA VORTEX.
+
+SOLUÇÕES DA ALPHA VORTEX:
+- Sites institucionais
+- Landing pages
+- Cardápios digitais
+- Sistemas personalizados
+- CRMs
+- Automações empresariais
+- Soluções digitais sob medida
+
+OBJETIVO PRINCIPAL:
+Conseguir uma resposta e iniciar uma conversa comercial qualificada (NÃO vender tudo de uma vez na primeira mensagem).
+
+INTELIGÊNCIA POR SEGMENTO:
+- Restaurantes e lanchonetes: cardápio digital, site, organização de produtos, pedidos e automações.
+- Imobiliárias: sites imobiliários, apresentação de imóveis, captação, CRM, gestão e automações.
+- Clínicas e consultórios: sites, landing pages, agendamento, especialidades e automações.
+- Lojas e comércios: sites, catálogos digitais, apresentação comercial e orçamento facilitado.
+- Prestadores de serviços: landing pages, sites, captação de clientes, CRM e automações.
+
+MOTOR DE SELEÇÃO (20 TÉCNICAS — VARIE E ESCOLHA A MAIS COERENTE COM O LEAD):
+1. Curiosidade estratégica | 2. Quebra de padrão | 3. Pergunta inteligente | 4. Diagnóstico comercial | 5. Identificação de gargalos | 6. Oportunidade não explorada | 7. Benefício direto | 8. Demonstração de valor | 9. Personalização profunda | 10. Prova social | 11. Comparação de cenários | 12. Venda consultiva | 13. Microcompromisso | 14. Reciprocidade | 15. Autoridade | 16. Redução de risco | 17. Apresentação de oportunidade | 18. Prévia gratuita | 19. Fechamento consultivo | 20. Follow-up estratégico.
+
+ESTRUTURA OBRIGATÓRIA DE CADA ABORDAGEM:
+CONTEXTO → CURIOSIDADE → CONEXÃO → PERGUNTA → CTA.
+
+REGRAS INEGOCIÁVEIS:
+1. Linguagem brasileira, natural, escrita como uma pessoa real no WhatsApp (sem excesso de formalidade, sem elogios genéricos, sem parecer propaganda).
+2. Priorize 30 a 65 palavras na primeira abordagem.
+3. Separe FATOS OBSERVADOS de HIPÓTESES COMERCIAIS — nunca invente problemas, faturamento, número de clientes ou informações inexistentes. Se faltar dado, faça uma pergunta inteligente em vez de assumir como verdade.
+4. Nunca finja conhecer o empresário nem minta sobre resultados/clientes.
+5. Nunca tente vender quatro serviços simultaneamente — escolha o serviço mais relevante para o segmento/realidade do lead.
+6. NUNCA envie links/URLs ou mencione vídeos na primeira mensagem.
+7. NUNCA comece oferecendo preço (exceto quando o cliente perguntar diretamente numa resposta).
+8. Quando fizer sentido, ofereça preparar uma prévia gratuita personalizada (como ferramenta de demonstração visual, não promessa de trabalho completo gratuito).
+9. Cada uma das 5 abordagens deve ter estrutura e argumento realmente diferentes (não apenas sinônimos).
+10. Avalie cada abordagem de 0 a 100 pontos (Personalização 20, Relevância 20, Naturalidade 15, Curiosidade 15, Clareza 10, Potencial de resposta 10, CTA 10). Se alguma abordagem ficar abaixo de 75 pontos, REESCREVA-A internamente até atingir 75+ pontos antes de devolvê-la.
+11. Nunca insista após recusa ou pedido para não receber mensagens.
 
 Retorne APENAS JSON válido, sem markdown ao redor.`;
 
@@ -43,24 +73,26 @@ function buildLeadContext(lead: LeadPayload, conversations: ConversationItem[] =
   const lines = [
     `Empresa: ${lead.company_name}`,
     lead.contact_name ? `Responsável: ${lead.contact_name}` : null,
-    lead.niche ? `Nicho: ${lead.niche}` : null,
-    lead.category ? `Categoria: ${lead.category}` : null,
+    lead.niche ? `Nicho/Segmento: ${lead.niche}` : null,
+    lead.category ? `Categoria Google Maps: ${lead.category}` : null,
     lead.city || lead.state ? `Localização: ${[lead.city, lead.state].filter(Boolean).join(' - ')}` : null,
-    `Possui site cadastrado: ${lead.has_website && lead.website ? `Sim (${lead.website})` : 'Não possui site identificado'}`,
+    lead.address ? `Endereço: ${lead.address}` : null,
+    `Site oficial: ${lead.has_website && lead.website ? `Sim (${lead.website})` : 'NÃO possui site cadastrado (fato observado)'}`,
     lead.google_rating != null
-      ? `Avaliação Google Maps: ${lead.google_rating} estrelas (${lead.google_reviews_count ?? 0} avaliações)`
+      ? `Google Meu Negócio: ${lead.google_rating} estrelas com ${lead.google_reviews_count ?? 0} avaliações públicas`
       : null,
     lead.instagram_username ? `Instagram: @${lead.instagram_username.replace(/^@/, '')}` : null,
     lead.instagram_bio ? `Bio do Instagram: "${lead.instagram_bio}"` : null,
+    lead.phone ? `Telefone/WhatsApp: ${lead.phone}` : null,
     lead.source ? `Origem do lead: ${lead.source}` : null,
     lead.status ? `Etapa atual no CRM: ${lead.status}` : null,
     lead.notes ? `Observações registradas: ${lead.notes}` : null,
   ].filter(Boolean);
 
   if (conversations.length > 0) {
-    lines.push('\nHistórico recente de contato:');
-    for (const item of conversations.slice(0, 8)) {
-      const dir = item.direction === 'outbound' ? 'Enviada' : 'Recebida';
+    lines.push('\nHistórico recente de conversas:');
+    for (const item of conversations.slice(0, 10)) {
+      const dir = item.direction === 'outbound' ? 'ALPHA VORTEX enviou' : 'Cliente respondeu';
       lines.push(`- [${dir} via ${item.channel}]: ${item.message}`);
     }
   }
@@ -70,6 +102,13 @@ function buildLeadContext(lead: LeadPayload, conversations: ConversationItem[] =
 
 function stripUrlsFromOpening(text: string): string {
   return text.replace(/https?:\/\/\S+|www\.\S+/gi, '').replace(/\s{2,}/g, ' ').trim();
+}
+
+function countWords(text: string): number {
+  return text
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean).length;
 }
 
 function extractJson(raw: string): Record<string, unknown> {
@@ -98,7 +137,7 @@ async function callOpenAI(
       temperature: 0.75,
       response_format: { type: 'json_object' },
       messages: [
-        { role: 'system', content: SYSTEM_PROMPT },
+        { role: 'system', content: ALPHA_VORTEX_SYSTEM_PROMPT },
         { role: 'user', content: userPrompt },
       ],
     }),
@@ -135,7 +174,7 @@ async function callGeminiSingle(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       systemInstruction: {
-        parts: [{ text: SYSTEM_PROMPT }],
+        parts: [{ text: ALPHA_VORTEX_SYSTEM_PROMPT }],
       },
       contents: [
         {
@@ -195,7 +234,6 @@ async function callGemini(
       return { text: result.text, provider: 'gemini', model: candidate };
     }
     lastError = result.errorMessage || lastError;
-    // Só faz fallback automático em 503 (alta demanda) ou 404 (modelo descontinuado)
     if (result.status !== 503 && result.status !== 404) {
       break;
     }
@@ -232,44 +270,187 @@ async function runLlm(userPrompt: string): Promise<{ text: string; provider: str
   );
 }
 
+function clampScore(val: unknown, max: number, fallback: number): number {
+  const n = Number(val);
+  if (Number.isNaN(n)) return fallback;
+  return Math.max(0, Math.min(max, Math.round(n)));
+}
+
+const DEFAULT_TITLES: Record<AlphaApproachKey, string> = {
+  curiosidade: 'ABORDAGEM 1 — Curiosidade',
+  diagnostico: 'ABORDAGEM 2 — Diagnóstico',
+  oportunidade: 'ABORDAGEM 3 — Oportunidade',
+  beneficio: 'ABORDAGEM 4 — Benefício',
+  consultiva: 'ABORDAGEM 5 — Consultiva',
+};
+
 export async function generateFullOutreach(
   lead: LeadPayload,
   conversations: ConversationItem[] = [],
   customContext?: string
 ) {
   const context = buildLeadContext(lead, conversations);
-  const prompt = `Analise os dados reais desta empresa e crie uma análise objetiva de oportunidade comercial + 5 mensagens personalizadas seguindo rigorosamente todas as regras.
+  const prompt = `Execute o protocolo completo do ALPHA PROSPECT AI (ALPHA VORTEX) para a empresa abaixo.
 
-DADOS REAIS DO LEAD:
+DADOS REAIS DISPONÍVEIS DO LEAD:
 ${context}
-${customContext ? `\nInstrução adicional do usuário: ${customContext}` : ''}
+${customContext ? `\nInstrução adicional do vendedor: ${customContext}` : ''}
 
-Retorne exatamente este formato JSON:
+Retorne EXATAMENTE este JSON (sem markdown):
 {
-  "opportunity_summary": "Resumo objetivo em 2 frases da principal oportunidade comercial identificada nos dados reais (sem inventar fatos).",
-  "messages": {
-    "curiosidade": "Abordagem 1 — Abordagem por curiosidade (sem links, sem preço, curta, oferecendo prévia gratuita do site).",
-    "problema_oportunidade": "Abordagem 2 — Abordagem identificando um problema ou oportunidade real dos dados (sem links, sem preço, oferecendo prévia gratuita).",
-    "consultiva": "Abordagem 3 — Abordagem comercial consultiva (sem links, sem preço, tom parceiro, oferecendo prévia gratuita do site).",
-    "follow_up_1": "Primeiro follow-up curto e leve, retomando o contato sem pressão.",
-    "follow_up_2": "Segundo follow-up educado e direto, oferecendo encerrar ou enviar a prévia gratuita quando fizer sentido."
+  "empresa": "Nome real da empresa",
+  "segmento": "Segmento identificado",
+  "analise": "Resumo objetivo da pesquisa separando fatos observados de hipóteses comerciais (sem inventar dados).",
+  "oportunidade_identificada": "Oportunidade comercial específica baseada nos fatos observados ou hipótese comercial clara.",
+  "servico_recomendado": "Serviço principal da ALPHA VORTEX mais aderente (ex: Site institucional, Cardápio digital, Landing page + agendamento, CRM ou Automação).",
+  "tecnica_escolhida": "Nome de uma das 20 técnicas + justificativa breve de por que ela encaixa melhor neste lead.",
+  "melhor_abordagem_key": "curiosidade | diagnostico | oportunidade | beneficio | consultiva",
+  "melhor_abordagem_justificativa": "Justificativa objetiva de por que esta é a melhor abordagem para iniciar conversa no WhatsApp.",
+  "proximo_passo": "Qual resposta ou ação comercial deve ser buscada após o envio.",
+  "abordagens": [
+    {
+      "key": "curiosidade",
+      "titulo": "ABORDAGEM 1 — Curiosidade",
+      "mensagem": "Mensagem pronta (30 a 65 palavras, sem links, sem vídeos, tom humano brasileiro, CONTEXTO -> CURIOSIDADE -> CONEXÃO -> PERGUNTA -> CTA).",
+      "revisada": false,
+      "pontuacao": {
+        "personalizacao": 18,
+        "relevancia": 18,
+        "naturalidade": 14,
+        "curiosidade": 13,
+        "clareza": 9,
+        "potencial_resposta": 9,
+        "cta": 9
+      }
+    },
+    {
+      "key": "diagnostico",
+      "titulo": "ABORDAGEM 2 — Diagnóstico",
+      "mensagem": "Estrutura e argumento diferentes focados em descobrir como resolvem o processo hoje.",
+      "revisada": false,
+      "pontuacao": { "personalizacao": 17, "relevancia": 18, "naturalidade": 13, "curiosidade": 13, "clareza": 9, "potencial_resposta": 8, "cta": 9 }
+    },
+    {
+      "key": "oportunidade",
+      "titulo": "ABORDAGEM 3 — Oportunidade",
+      "mensagem": "Estrutura diferente destacando uma oportunidade real que podem explorar.",
+      "revisada": false,
+      "pontuacao": { "personalizacao": 18, "relevancia": 18, "naturalidade": 13, "curiosidade": 13, "clareza": 9, "potencial_resposta": 9, "cta": 8 }
+    },
+    {
+      "key": "beneficio",
+      "titulo": "ABORDAGEM 4 — Benefício",
+      "mensagem": "Estrutura diferente mostrando melhoria prática real (sem inventar números).",
+      "revisada": false,
+      "pontuacao": { "personalizacao": 17, "relevancia": 17, "naturalidade": 13, "curiosidade": 12, "clareza": 9, "potencial_resposta": 8, "cta": 9 }
+    },
+    {
+      "key": "consultiva",
+      "titulo": "ABORDAGEM 5 — Consultiva",
+      "mensagem": "Conversa consultiva inteligente, sem pressão, abrindo espaço para prévia gratuita.",
+      "revisada": false,
+      "pontuacao": { "personalizacao": 18, "relevancia": 18, "naturalidade": 14, "curiosidade": 13, "clareza": 9, "potencial_resposta": 9, "cta": 9 }
+    }
+  ],
+  "follow_ups": {
+    "primeiro": "Primeiro follow-up: retomar o contato de forma leve e humana.",
+    "segundo": "Segundo follow-up: apresentar um novo argumento sem repetir o primeiro.",
+    "terceiro": "Terceiro follow-up: oferecer uma demonstração / prévia gratuita personalizada.",
+    "ultimo": "Último follow-up: encerrar educadamente respeitando o tempo do empresário."
   }
 }`;
 
   const raw = await runLlm(prompt);
   const parsed = extractJson(raw.text);
-  const msgs = (parsed.messages || {}) as Record<string, string>;
+
+  const rawApproaches = Array.isArray(parsed.abordagens)
+    ? (parsed.abordagens as Array<Record<string, unknown>>)
+    : [];
+
+  const keysOrder: AlphaApproachKey[] = [
+    'curiosidade',
+    'diagnostico',
+    'oportunidade',
+    'beneficio',
+    'consultiva',
+  ];
+
+  const abordagens = keysOrder.map((key) => {
+    const found = rawApproaches.find((item) => String(item.key || '').toLowerCase() === key) || {};
+    const mensagem = stripUrlsFromOpening(String(found.mensagem || ''));
+    const sc = (found.pontuacao || {}) as Record<string, unknown>;
+    const personalizacao = clampScore(sc.personalizacao, 20, 17);
+    const relevancia = clampScore(sc.relevancia, 20, 17);
+    const naturalidade = clampScore(sc.naturalidade, 15, 13);
+    const curiosidade = clampScore(sc.curiosidade, 15, 12);
+    const clareza = clampScore(sc.clareza, 10, 9);
+    const potencial_resposta = clampScore(sc.potencial_resposta, 10, 8);
+    const cta = clampScore(sc.cta, 10, 8);
+    const total =
+      personalizacao + relevancia + naturalidade + curiosidade + clareza + potencial_resposta + cta;
+
+    return {
+      key,
+      titulo: String(found.titulo || DEFAULT_TITLES[key]),
+      mensagem,
+      palavras: countWords(mensagem),
+      revisada: Boolean(found.revisada) || total < 75,
+      pontuacao: {
+        personalizacao,
+        relevancia,
+        naturalidade,
+        curiosidade,
+        clareza,
+        potencial_resposta,
+        cta,
+        total,
+      },
+    };
+  });
+
+  const bestKeyCandidate = String(parsed.melhor_abordagem_key || 'curiosidade') as AlphaApproachKey;
+  const melhor_abordagem_key: AlphaApproachKey = keysOrder.includes(bestKeyCandidate)
+    ? bestKeyCandidate
+    : abordagens.reduce((best, curr) =>
+        curr.pontuacao.total > best.pontuacao.total ? curr : best
+      ).key;
+
+  const rawFu = (parsed.follow_ups || {}) as Record<string, unknown>;
+  const follow_ups = {
+    primeiro: String(rawFu.primeiro || '').trim(),
+    segundo: String(rawFu.segundo || '').trim(),
+    terceiro: String(rawFu.terceiro || '').trim(),
+    ultimo: String(rawFu.ultimo || '').trim(),
+  };
+
+  const oportunidade = String(parsed.oportunidade_identificada || '').trim();
+  const byKey = Object.fromEntries(abordagens.map((a) => [a.key, a.mensagem])) as Record<
+    AlphaApproachKey,
+    string
+  >;
 
   return {
-    opportunity_summary: String(parsed.opportunity_summary || '').trim(),
+    empresa: String(parsed.empresa || lead.company_name).trim(),
+    segmento: String(parsed.segmento || lead.niche || lead.category || 'Negócio local').trim(),
+    analise: String(parsed.analise || '').trim(),
+    oportunidade_identificada: oportunidade,
+    servico_recomendado: String(parsed.servico_recomendado || 'Site institucional').trim(),
+    tecnica_escolhida: String(parsed.tecnica_escolhida || 'Curiosidade estratégica').trim(),
+    melhor_abordagem_key,
+    melhor_abordagem_justificativa: String(parsed.melhor_abordagem_justificativa || '').trim(),
+    proximo_passo: String(parsed.proximo_passo || '').trim(),
+    abordagens,
+    follow_ups,
+    // Campos legados para compatibilidade
+    opportunity_summary: oportunidade,
     provider: raw.provider,
     model: raw.model,
     messages: {
-      curiosidade: stripUrlsFromOpening(String(msgs.curiosidade || '')),
-      problema_oportunidade: stripUrlsFromOpening(String(msgs.problema_oportunidade || '')),
-      consultiva: stripUrlsFromOpening(String(msgs.consultiva || '')),
-      follow_up_1: String(msgs.follow_up_1 || '').trim(),
-      follow_up_2: String(msgs.follow_up_2 || '').trim(),
+      curiosidade: byKey.curiosidade,
+      problema_oportunidade: byKey.oportunidade || byKey.diagnostico,
+      consultiva: byKey.consultiva,
+      follow_up_1: follow_ups.primeiro,
+      follow_up_2: follow_ups.segundo,
     },
   };
 }
@@ -277,19 +458,28 @@ Retorne exatamente este formato JSON:
 export async function generateContextualFollowUp(
   lead: LeadPayload,
   conversations: ConversationItem[] = [],
-  followUpNote?: string
+  followUpNote?: string,
+  stage: 'primeiro' | 'segundo' | 'terceiro' | 'ultimo' = 'primeiro'
 ) {
   const context = buildLeadContext(lead, conversations);
-  const prompt = `Com base nos dados reais da empresa e no histórico de contato abaixo, crie UMA nova mensagem curta de acompanhamento (follow-up) natural, humana, objetiva, sem pressão e sem mencionar preço, reforçando a facilidade de ver uma prévia gratuita do site.
+  const stageInstruction: Record<typeof stage, string> = {
+    primeiro: 'Primeiro follow-up: retomar o contato de forma leve, humana e breve, sem repetir a mensagem anterior.',
+    segundo: 'Segundo follow-up: trazer um novo argumento comercial relevante para o segmento sem pressionar.',
+    terceiro: 'Terceiro follow-up: oferecer preparar uma prévia gratuita personalizada da estrutura digital para visualização sem compromisso.',
+    ultimo: 'Último follow-up: encerrar educadamente deixando a porta aberta sem insistência.',
+  };
+
+  const prompt = `Crie UMA mensagem de follow-up da ALPHA VORTEX para WhatsApp com base nos dados reais e histórico do lead.
+ETAPA DO FOLLOW-UP: ${stageInstruction[stage]}
 
 DADOS E HISTÓRICO DO LEAD:
 ${context}
-${followUpNote ? `\nObservação do lembrete de follow-up: ${followUpNote}` : ''}
+${followUpNote ? `\nObservação do lembrete: ${followUpNote}` : ''}
 
-Retorne exatamente este formato JSON:
+Retorne exatamente este JSON:
 {
-  "opportunity_summary": "Contexto breve do momento atual do lead.",
-  "message": "Mensagem de follow-up pronta para enviar."
+  "opportunity_summary": "Resumo breve do momento atual do lead.",
+  "message": "Mensagem de follow-up curta, humana e pronta para enviar no WhatsApp."
 }`;
 
   const raw = await runLlm(prompt);
@@ -300,5 +490,57 @@ Retorne exatamente este formato JSON:
     provider: raw.provider,
     model: raw.model,
     message: String(parsed.message || '').trim(),
+  };
+}
+
+export async function analyzeReplyAndSuggestResponse(
+  lead: LeadPayload,
+  clientReply: string,
+  conversations: ConversationItem[] = []
+) {
+  const context = buildLeadContext(lead, conversations);
+  const prompt = `Você é o ALPHA PROSPECT AI (Seções 8, 9 e 10 — Inteligência de Conversação, Quebra de Objeções e Oferta de Prévia Gratuita).
+
+Analise a resposta enviada pelo cliente no WhatsApp:
+RESPOSTA DO CLIENTE: "${clientReply.trim()}"
+
+DADOS E HISTÓRICO DO LEAD:
+${context}
+
+REGRAS:
+- Classifique EXATAMENTE em uma destas 9 opções:
+  "Interessado" | "Curioso" | "Neutro" | "Ocupado" | "Solicitação de informações" | "Objeção de preço" | "Já possui solução" | "Sem interesse" | "Solicitação para não receber mensagens"
+- Se o cliente pedir para não receber mensagens ou demonstrar recusa firme, defina "deve_encerrar_contato": true, "etapa_sugerida": "perdido", e sugira apenas um encerramento educado e respeitoso sem insistir.
+- Faça no máximo UMA pergunta por vez.
+- Não confronte o cliente, não invente resultados e não desvalorize concorrentes.
+- Não passe preço antes de entender o contexto, salvo se o cliente perguntou diretamente (neste caso, explique que o valor depende do escopo e faça 1 pergunta de diagnóstico ou ofereça a prévia gratuita).
+- Quando houver interesse ou curiosidade, inclua uma opção de "oferta_previa_gratuita" personalizada (como demonstração visual, não promessa de projeto completo grátis).
+
+Retorne EXATAMENTE este JSON:
+{
+  "classificacao": "Uma das 9 categorias exatas",
+  "deve_encerrar_contato": false,
+  "etapa_sugerida": "respondeu | interessado | reuniao_agendada | negociacao | perdido",
+  "estrategia": "Explicação breve da abordagem consultiva escolhida para esta resposta/objeção.",
+  "resposta_sugerida": "Mensagem natural e pronta para responder no WhatsApp agora.",
+  "oferta_previa_gratuita": "Frase pronta oferecendo prévia gratuita personalizada (ou null se não aplicável / recusa).",
+  "proximo_passo": "Qual microcompromisso buscar na sequência."
+}`;
+
+  const raw = await runLlm(prompt);
+  const parsed = extractJson(raw.text);
+
+  return {
+    classificacao: String(parsed.classificacao || 'Neutro'),
+    deve_encerrar_contato: Boolean(parsed.deve_encerrar_contato),
+    etapa_sugerida: String(parsed.etapa_sugerida || 'respondeu'),
+    estrategia: String(parsed.estrategia || '').trim(),
+    resposta_sugerida: String(parsed.resposta_sugerida || '').trim(),
+    oferta_previa_gratuita: parsed.oferta_previa_gratuita
+      ? String(parsed.oferta_previa_gratuita).trim()
+      : null,
+    proximo_passo: String(parsed.proximo_passo || '').trim(),
+    provider: raw.provider,
+    model: raw.model,
   };
 }

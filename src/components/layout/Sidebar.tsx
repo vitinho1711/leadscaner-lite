@@ -6,6 +6,7 @@ import {
   LayoutDashboard,
   LogOut,
   MapPin,
+  MessageCircle,
   Radar,
   Settings,
   Sparkles,
@@ -63,7 +64,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
     {
       title: 'Conversão & CRM',
       items: [
-        { id: 'ai-outreach', label: 'Abordagens IA', icon: Sparkles },
+        { id: 'whatsapp-auto', label: 'WhatsApp Auto', icon: MessageCircle },
+        { id: 'ai-outreach', label: 'ALPHA AI', icon: Sparkles },
         { id: 'crm', label: 'CRM Kanban', icon: Kanban, badge: leads.length || undefined },
         {
           id: 'follow-ups',
@@ -84,6 +86,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
     integrations.supabase.configured,
     integrations.googlePlaces.configured,
     integrations.ai.configured,
+    integrations.whatsapp.configured,
     integrations.instagram.configured,
   ].filter(Boolean).length;
 
@@ -190,7 +193,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
             />
           </div>
           <p className="text-[11px] text-[#9299A3]">
-            {configuredApisCount}/4 integrações configuradas
+            {configuredApisCount}/5 integrações configuradas
           </p>
         </button>
 

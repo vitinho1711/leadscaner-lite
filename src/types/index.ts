@@ -21,6 +21,15 @@ export type OutreachMessageType =
   | 'follow_up_2'
   | 'follow_up_contextual';
 
+export type AlphaApproachKey =
+  | 'curiosidade'
+  | 'diagnostico'
+  | 'oportunidade'
+  | 'beneficio'
+  | 'consultiva';
+
+export type FollowUpStageKey = 'primeiro' | 'segundo' | 'terceiro' | 'ultimo';
+
 export type FollowUpStatus = 'pendente' | 'concluido' | 'cancelado';
 
 export interface UserProfile {
@@ -146,7 +155,44 @@ export interface InstagramCandidate {
   media_count?: number | null;
 }
 
+export interface AlphaScoreBreakdown {
+  personalizacao: number;
+  relevancia: number;
+  naturalidade: number;
+  curiosidade: number;
+  clareza: number;
+  potencial_resposta: number;
+  cta: number;
+  total: number;
+}
+
+export interface AlphaApproachItem {
+  key: AlphaApproachKey;
+  titulo: string;
+  mensagem: string;
+  palavras: number;
+  pontuacao: AlphaScoreBreakdown;
+  revisada: boolean;
+}
+
 export interface GeneratedOutreachBundle {
+  empresa: string;
+  segmento: string;
+  analise: string;
+  oportunidade_identificada: string;
+  servico_recomendado: string;
+  tecnica_escolhida: string;
+  melhor_abordagem_key: AlphaApproachKey;
+  melhor_abordagem_justificativa: string;
+  proximo_passo: string;
+  abordagens: AlphaApproachItem[];
+  follow_ups: {
+    primeiro: string;
+    segundo: string;
+    terceiro: string;
+    ultimo: string;
+  };
+  // Compatibilidade legada
   opportunity_summary: string;
   provider: string;
   model: string;
@@ -157,6 +203,27 @@ export interface GeneratedOutreachBundle {
     follow_up_1: string;
     follow_up_2: string;
   };
+}
+
+export interface AlphaReplyAnalysis {
+  classificacao:
+    | 'Interessado'
+    | 'Curioso'
+    | 'Neutro'
+    | 'Ocupado'
+    | 'Solicitação de informações'
+    | 'Objeção de preço'
+    | 'Já possui solução'
+    | 'Sem interesse'
+    | 'Solicitação para não receber mensagens';
+  deve_encerrar_contato: boolean;
+  etapa_sugerida: LeadStatus;
+  estrategia: string;
+  resposta_sugerida: string;
+  oferta_previa_gratuita: string | null;
+  proximo_passo: string;
+  provider: string;
+  model: string;
 }
 
 export interface IntegrationsStatus {
@@ -178,12 +245,17 @@ export interface IntegrationsStatus {
   instagram: {
     configured: boolean;
   };
+  whatsapp: {
+    configured: boolean;
+    phoneNumberIdPreview: string | null;
+  };
 }
 
 export type ActivePage =
   | 'dashboard'
   | 'google-maps'
   | 'instagram'
+  | 'whatsapp-auto'
   | 'ai-outreach'
   | 'crm'
   | 'follow-ups'

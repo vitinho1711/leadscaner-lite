@@ -15,6 +15,9 @@ const GoogleMapsPage = lazy(() =>
 const InstagramPage = lazy(() =>
   import('./pages/InstagramPage').then((m) => ({ default: m.InstagramPage }))
 );
+const WhatsAppAutoPage = lazy(() =>
+  import('./pages/WhatsAppAutoPage').then((m) => ({ default: m.WhatsAppAutoPage }))
+);
 const AiOutreachPage = lazy(() =>
   import('./pages/AiOutreachPage').then((m) => ({ default: m.AiOutreachPage }))
 );
@@ -87,6 +90,7 @@ const AppShell: React.FC = () => {
             {activePage === 'dashboard' && <DashboardPage />}
             {activePage === 'google-maps' && <GoogleMapsPage />}
             {activePage === 'instagram' && <InstagramPage />}
+            {activePage === 'whatsapp-auto' && <WhatsAppAutoPage />}
             {activePage === 'ai-outreach' && <AiOutreachPage />}
             {activePage === 'crm' && <CrmKanbanPage />}
             {activePage === 'follow-ups' && <FollowUpsPage />}

@@ -7,6 +7,7 @@ import {
   KeyRound,
   Loader2,
   MapPin,
+  MessageCircle,
   Save,
   Sparkles,
 } from 'lucide-react';
@@ -50,6 +51,10 @@ export const SettingsPage: React.FC = () => {
   const [igToken, setIgToken] = useState('');
   const [igAccountId, setIgAccountId] = useState('');
 
+  // WhatsApp Cloud API
+  const [waToken, setWaToken] = useState('');
+  const [waPhoneId, setWaPhoneId] = useState('');
+
   const [saving, setSaving] = useState(false);
   const [copiedEnv, setCopiedEnv] = useState(false);
 
@@ -83,6 +88,12 @@ export const SettingsPage: React.FC = () => {
       if (igAccountId.trim()) {
         payload.INSTAGRAM_BUSINESS_ACCOUNT_ID = igAccountId.trim();
       }
+      if (waToken.trim()) {
+        payload.WHATSAPP_ACCESS_TOKEN = waToken.trim();
+      }
+      if (waPhoneId.trim()) {
+        payload.WHATSAPP_PHONE_NUMBER_ID = waPhoneId.trim();
+      }
 
       await saveApiKeys(payload);
       await refreshIntegrations();
@@ -93,6 +104,8 @@ export const SettingsPage: React.FC = () => {
       setGeminiKey('');
       setIgToken('');
       setIgAccountId('');
+      setWaToken('');
+      setWaPhoneId('');
 
       showToast('Credenciais salvas em .env e ativadas imediatamente.', 'success');
     } catch (err) {
@@ -107,13 +120,15 @@ export const SettingsPage: React.FC = () => {
       'VITE_SUPABASE_URL=',
       'VITE_SUPABASE_ANON_KEY=',
       'GOOGLE_PLACES_API_KEY=',
-      'AI_PROVIDER=openai',
+      'AI_PROVIDER=gemini',
       'OPENAI_API_KEY=',
       'OPENAI_MODEL=gpt-4o-mini',
       'GEMINI_API_KEY=',
-      'GEMINI_MODEL=gemini-2.5-flash',
+      'GEMINI_MODEL=gemini-3-flash-preview',
       'INSTAGRAM_ACCESS_TOKEN=',
       'INSTAGRAM_BUSINESS_ACCOUNT_ID=',
+      'WHATSAPP_ACCESS_TOKEN=',
+      'WHATSAPP_PHONE_NUMBER_ID=',
     ].join('\n');
     await navigator.clipboard.writeText(envTemplate);
     setCopiedEnv(true);
@@ -367,6 +382,57 @@ export const SettingsPage: React.FC = () => {
                 value={igAccountId}
                 onChange={(e) => setIgAccountId(e.target.value)}
                 placeholder="1784140..."
+                className="w-full rounded-lg border border-[#262A30] bg-[#090A0C] px-3 py-2 text-sm text-[#F5F5F5] placeholder:text-[#68707C]"
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* 5. WhatsApp Cloud API */}
+        <div className="rounded-xl border border-[#262A30] bg-[#14161A] p-6 space-y-4">
+          <div className="flex items-start justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <div className="h-9 w-9 rounded-lg border border-[#262A30] bg-[#090A0C] flex items-center justify-center text-[#7FD4A0] shrink-0">
+                <MessageCircle className="h-4 w-4" />
+              </div>
+              <div>
+                <h2 className="text-sm font-semibold text-[#F5F5F5]">
+                  5. WhatsApp Cloud API (Opcional — Disparo Automático Oficial)
+                </h2>
+                <p className="text-xs text-[#9299A3] mt-0.5">
+                  Conecte a API oficial da Meta (<strong>Meta for Developers → WhatsApp → API Setup</strong>)
+                  para disparar a fila do módulo <strong>WhatsApp Auto</strong> automaticamente com
+                  intervalo entre envios. Sem estas chaves, o modo assistido em 1 clique já funciona.
+                </p>
+              </div>
+            </div>
+            {statusBadge(integrations.whatsapp.configured, 'Automático ativo', 'Modo 1-Clique')}
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs text-[#9299A3] mb-1">WHATSAPP_ACCESS_TOKEN</label>
+              <input
+                type="password"
+                value={waToken}
+                onChange={(e) => setWaToken(e.target.value)}
+                placeholder={
+                  integrations.whatsapp.configured ? 'Salvo (substituir...)' : 'EAA...'
+                }
+                className="w-full rounded-lg border border-[#262A30] bg-[#090A0C] px-3 py-2 text-sm text-[#F5F5F5] placeholder:text-[#68707C]"
+              />
+            </div>
+            <div>
+              <label className="block text-xs text-[#9299A3] mb-1">WHATSAPP_PHONE_NUMBER_ID</label>
+              <input
+                type="text"
+                value={waPhoneId}
+                onChange={(e) => setWaPhoneId(e.target.value)}
+                placeholder={
+                  integrations.whatsapp.phoneNumberIdPreview
+                    ? `Atual: ${integrations.whatsapp.phoneNumberIdPreview}`
+                    : 'Ex: 109283746501928'
+                }
                 className="w-full rounded-lg border border-[#262A30] bg-[#090A0C] px-3 py-2 text-sm text-[#F5F5F5] placeholder:text-[#68707C]"
               />
             </div>

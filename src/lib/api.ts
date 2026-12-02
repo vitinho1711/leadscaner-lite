@@ -1,5 +1,7 @@
 import type {
+  AlphaReplyAnalysis,
   Conversation,
+  FollowUpStageKey,
   GeneratedOutreachBundle,
   GoogleMapsCandidate,
   InstagramCandidate,
@@ -93,6 +95,7 @@ export async function generateAiFollowUp(params: {
   lead: Lead;
   conversations: Conversation[];
   customContext?: string;
+  followUpStage?: FollowUpStageKey;
 }): Promise<{
   opportunity_summary: string;
   provider: string;
@@ -102,5 +105,26 @@ export async function generateAiFollowUp(params: {
   return requestJson('/api/ai/generate-outreach', {
     method: 'POST',
     body: JSON.stringify({ ...params, mode: 'followup_contextual' }),
+  });
+}
+
+export async function analyzeClientReply(params: {
+  lead: Lead;
+  clientReply: string;
+  conversations: Conversation[];
+}): Promise<AlphaReplyAnalysis> {
+  return requestJson<AlphaReplyAnalysis>('/api/ai/reply-assistant', {
+    method: 'POST',
+    body: JSON.stringify(params),
+  });
+}
+
+export async function sendWhatsAppMessageApi(params: {
+  phone: string;
+  message: string;
+}): Promise<{ ok: boolean; messageId: string | null; recipient: string }> {
+  return requestJson('/api/whatsapp/send', {
+    method: 'POST',
+    body: JSON.stringify(params),
   });
 }

@@ -117,6 +117,7 @@ const DEFAULT_INTEGRATIONS: IntegrationsStatus = {
     geminiModel: 'gemini-3-flash-preview',
   },
   instagram: { configured: false },
+  whatsapp: { configured: false, phoneNumberIdPreview: null },
 };
 
 const AppContext = createContext<AppContextValue | null>(null);

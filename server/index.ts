@@ -2,10 +2,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import cors from 'cors';
 import express from 'express';
-import { generateContextualFollowUp, generateFullOutreach } from './aiOutreach.ts';
+import {
+  analyzeReplyAndSuggestResponse,
+  generateContextualFollowUp,
+  generateFullOutreach,
+} from './aiOutreach.ts';
 import { getIntegrationsStatus, loadEnv, saveEnvKeys } from './envStore.ts';
 import { searchGooglePlaces } from './googlePlaces.ts';
 import { lookupInstagramBusinessProfile } from './instagramApi.ts';
+import { sendWhatsAppCloudMessage } from './whatsappApi.ts';
 
 loadEnv();
 
@@ -118,10 +123,10 @@ app.post('/api/instagram/lookup', async (req, res) => {
   }
 });
 
-// Inteligência Artificial — Gerador de Abordagens e Follow-up Contextual
+// ALPHA VORTEX — Gerador de Abordagens e Follow-up Contextual
 app.post('/api/ai/generate-outreach', async (req, res) => {
   try {
-    const { lead, conversations, mode, customContext } = req.body as {
+    const { lead, conversations, mode, customContext, followUpStage } = req.body as {
       lead?: Record<string, unknown>;
       conversations?: Array<{
         channel: string;
@@ -131,6 +136,7 @@ app.post('/api/ai/generate-outreach', async (req, res) => {
       }>;
       mode?: 'full' | 'followup_contextual';
       customContext?: string;
+      followUpStage?: 'primeiro' | 'segundo' | 'terceiro' | 'ultimo';
     };
 
     if (!lead || !lead.company_name) {
@@ -142,7 +148,8 @@ app.post('/api/ai/generate-outreach', async (req, res) => {
       const result = await generateContextualFollowUp(
         lead as unknown as Parameters<typeof generateContextualFollowUp>[0],
         conversations || [],
-        customContext
+        customContext,
+        followUpStage || 'primeiro'
       );
       res.json(result);
       return;
@@ -170,6 +177,87 @@ app.post('/api/ai/generate-outreach', async (req, res) => {
   }
 });
 
+// ALPHA VORTEX — Inteligência de Conversação & Quebra de Objeções
+app.post('/api/ai/reply-assistant', async (req, res) => {
+  try {
+    const { lead, clientReply, conversations } = req.body as {
+      lead?: Record<string, unknown>;
+      clientReply?: string;
+      conversations?: Array<{
+        channel: string;
+        direction: 'outbound' | 'inbound';
+        message: string;
+        sent_at: string;
+      }>;
+    };
+
+    if (!lead || !lead.company_name) {
+      res.status(400).json({ error: 'Selecione um lead válido.' });
+      return;
+    }
+    if (!clientReply?.trim()) {
+      res.status(400).json({ error: 'Cole a resposta ou selecione uma objeção do cliente.' });
+      return;
+    }
+
+    const result = await analyzeReplyAndSuggestResponse(
+      lead as unknown as Parameters<typeof analyzeReplyAndSuggestResponse>[0],
+      clientReply,
+      conversations || []
+    );
+    res.json(result);
+  } catch (error) {
+    const err = error as Error & { code?: string };
+    if (err.code === 'MISSING_API_KEY') {
+      res.status(400).json({
+        code: 'MISSING_API_KEY',
+        keyName: 'OPENAI_API_KEY ou GEMINI_API_KEY',
+        error: err.message,
+      });
+      return;
+    }
+    res.status(502).json({
+      error: err.message || 'Falha ao analisar resposta com ALPHA PROSPECT AI.',
+    });
+  }
+});
+
+// WhatsApp Cloud API Oficial (Meta) — Envio Automático
+app.post('/api/whatsapp/send', async (req, res) => {
+  try {
+    const accessToken = process.env.WHATSAPP_ACCESS_TOKEN?.trim();
+    const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID?.trim();
+
+    if (!accessToken || !phoneNumberId) {
+      res.status(400).json({
+        code: 'MISSING_API_KEY',
+        keyName: 'WHATSAPP_ACCESS_TOKEN e WHATSAPP_PHONE_NUMBER_ID',
+        error:
+          'WhatsApp Cloud API não configurada. Adicione WHATSAPP_ACCESS_TOKEN e WHATSAPP_PHONE_NUMBER_ID em Configurações para envio automático direto, ou utilize o envio em 1 clique pelo WhatsApp Web/App.',
+      });
+      return;
+    }
+
+    const { phone, message } = req.body as { phone?: string; message?: string };
+    if (!phone?.trim() || !message?.trim()) {
+      res.status(400).json({ error: 'Informe telefone e mensagem para envio no WhatsApp.' });
+      return;
+    }
+
+    const result = await sendWhatsAppCloudMessage({
+      phone,
+      message,
+      accessToken,
+      phoneNumberId,
+    });
+    res.json(result);
+  } catch (error) {
+    res.status(502).json({
+      error: error instanceof Error ? error.message : 'Falha ao enviar via WhatsApp Cloud API.',
+    });
+  }
+});
+
 // Em produção, servir o bundle React compilado em dist/
 if (process.env.NODE_ENV === 'production') {
   const distPath = path.resolve(process.cwd(), 'dist');
@@ -181,6 +269,6 @@ if (process.env.NODE_ENV === 'production') {
   }
 }
 
-app.listen(PORT, () => {
-  console.log(`[Lead Scanner Lite API] rodando em http://localhost:${PORT}`);
+app.listen(PORT, '0.0.0.0', () => {
+  console.log(`[Lead Scanner Lite API] rodando em http://0.0.0.0:${PORT}`);
 });

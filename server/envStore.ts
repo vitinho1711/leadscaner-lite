@@ -23,6 +23,8 @@ const ALLOWED_KEYS = new Set([
   'GEMINI_MODEL',
   'INSTAGRAM_ACCESS_TOKEN',
   'INSTAGRAM_BUSINESS_ACCOUNT_ID',
+  'WHATSAPP_ACCESS_TOKEN',
+  'WHATSAPP_PHONE_NUMBER_ID',
 ]);
 
 export function saveEnvKeys(updates: Record<string, string | undefined>): void {
@@ -77,6 +79,8 @@ export function getIntegrationsStatus() {
   const geminiKey = process.env.GEMINI_API_KEY?.trim() || '';
   const igToken = process.env.INSTAGRAM_ACCESS_TOKEN?.trim() || '';
   const igAccountId = process.env.INSTAGRAM_BUSINESS_ACCOUNT_ID?.trim() || '';
+  const waToken = process.env.WHATSAPP_ACCESS_TOKEN?.trim() || '';
+  const waPhoneId = process.env.WHATSAPP_PHONE_NUMBER_ID?.trim() || '';
 
   const configuredProvider = (process.env.AI_PROVIDER || '').toLowerCase();
   let activeProvider: 'openai' | 'gemini' | null = null;
@@ -118,6 +122,10 @@ export function getIntegrationsStatus() {
     },
     instagram: {
       configured: Boolean(igToken && igAccountId),
+    },
+    whatsapp: {
+      configured: Boolean(waToken && waPhoneId),
+      phoneNumberIdPreview: waPhoneId ? `...${waPhoneId.slice(-4)}` : null,
     },
   };
 }
