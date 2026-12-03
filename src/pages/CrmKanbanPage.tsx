@@ -8,6 +8,7 @@ import {
   Search,
   Sparkles,
   Trash2,
+  Zap,
 } from 'lucide-react';
 import { InstagramIcon } from '../components/ui/Icons';
 import { CreateLeadModal } from '../components/crm/CreateLeadModal';
@@ -23,6 +24,7 @@ export const CrmKanbanPage: React.FC = () => {
     deleteLead,
     setSelectedLeadIdForModal,
     openAiForLead,
+    sendLeadsToAutoDispatch,
     showToast,
   } = useApp();
 
@@ -103,6 +105,18 @@ export const CrmKanbanPage: React.FC = () => {
     }
   };
 
+  const readyForDispatchIds = useMemo(
+    () =>
+      filteredLeads
+        .filter(
+          (l) =>
+            Boolean(l.phone?.trim()) &&
+            (l.status === 'novo_lead' || l.status === 'qualificado')
+        )
+        .map((l) => l.id),
+    [filteredLeads]
+  );
+
   return (
     <div className="space-y-5">
       {/* Header */}
@@ -117,7 +131,18 @@ export const CrmKanbanPage: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2.5 flex-wrap">
+          {readyForDispatchIds.length > 0 && (
+            <button
+              type="button"
+              onClick={() => sendLeadsToAutoDispatch(readyForDispatchIds, true)}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#4BA36E] px-3.5 py-2 text-xs font-semibold text-[#090A0C] hover:bg-[#5bb57f]"
+            >
+              <Zap className="h-3.5 w-3.5" />
+              Disparar Automático ({readyForDispatchIds.length})
+            </button>
+          )}
+
           <div className="inline-flex rounded-lg border border-[#262A30] bg-[#14161A] p-0.5">
             <button
               type="button"

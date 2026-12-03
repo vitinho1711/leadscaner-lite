@@ -15,7 +15,12 @@ import {
 } from 'lucide-react';
 import { InstagramIcon } from '../components/ui/Icons';
 import { useApp } from '../context/AppContext';
-import { ApiError, generateAiOutreach, sendWhatsAppMessageApi } from '../lib/api';
+import {
+  ApiError,
+  fetchWhatsAppQrStatus,
+  generateAiOutreach,
+  sendWhatsAppMessageApi,
+} from '../lib/api';
 import { SOURCE_LABELS, STAGE_MAP } from '../lib/constants';
 import { buildInstagramUrl, buildWhatsAppUrl, formatDateTime } from '../lib/utils';
 import type { AlphaApproachItem, AlphaApproachKey, GeneratedOutreachBundle } from '../types';
@@ -37,6 +42,15 @@ export const AiOutreachPage: React.FC = () => {
   const [leadSearch, setLeadSearch] = useState('');
   const [onlyWithoutSite, setOnlyWithoutSite] = useState(true);
   const [customContext, setCustomContext] = useState('');
+  const [qrConnected, setQrConnected] = useState(false);
+
+  useEffect(() => {
+    fetchWhatsAppQrStatus()
+      .then((st) => setQrConnected(st.status === 'connected'))
+      .catch(() => setQrConnected(false));
+  }, []);
+
+  const canAutoSendWa = qrConnected || integrations.whatsapp.configured;
 
   const [generating, setGenerating] = useState(false);
   const [sendingCloudKey, setSendingCloudKey] = useState<string | null>(null);
@@ -614,7 +628,7 @@ export const AiOutreachPage: React.FC = () => {
                                   Abrir WhatsApp
                                 </button>
 
-                                {integrations.whatsapp.configured && (
+                                {canAutoSendWa && (
                                   <button
                                     type="button"
                                     disabled={!selectedLead.phone || sendingCloudKey === ab.key}

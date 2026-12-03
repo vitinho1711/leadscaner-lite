@@ -172,7 +172,14 @@ export const WhatsAppAutoPage: React.FC = () => {
   const [generatingBatch, setGeneratingBatch] = useState(false);
   const [autoSending, setAutoSending] = useState(false);
   const [countdown, setCountdown] = useState<number | null>(null);
+  const [batchProgress, setBatchProgress] = useState<{
+    current: number;
+    total: number;
+    sent: number;
+    activeCompany: string;
+  } | null>(null);
   const stopSignalRef = useRef(false);
+  const pendingAutoAllRef = useRef<Lead[] | null>(null);
 
   // Objections / Reply assistant state
   const [replyLeadId, setReplyLeadId] = useState('');
@@ -486,7 +493,19 @@ export const WhatsAppAutoPage: React.FC = () => {
       const lead = targetLeads[i];
       if (!lead.phone?.trim()) continue;
 
-      const entry = await generateForLead(lead);
+      setBatchProgress({
+        current: i + 1,
+        total: targetLeads.length,
+        sent: sentCount,
+        activeCompany: lead.company_name,
+      });
+
+      const existingReady = queueMap[lead.id];
+      const entry =
+        existingReady?.status === 'ready' && existingReady.selectedMessage.trim()
+          ? existingReady
+          : await generateForLead(lead);
+
       if (!entry || !entry.selectedMessage.trim()) continue;
       generatedCount += 1;
 
@@ -502,6 +521,12 @@ export const WhatsAppAutoPage: React.FC = () => {
           await sendWhatsAppMessageApi({ phone: lead.phone, message: entry.selectedMessage });
           await recordLeadSent(lead, entry.selectedMessage);
           sentCount += 1;
+          setBatchProgress({
+            current: i + 1,
+            total: targetLeads.length,
+            sent: sentCount,
+            activeCompany: lead.company_name,
+          });
         } catch (err) {
           const message = err instanceof Error ? err.message : 'Falha no envio WhatsApp.';
           setQueueMap((prev) => ({
@@ -522,6 +547,7 @@ export const WhatsAppAutoPage: React.FC = () => {
     }
 
     setCountdown(null);
+    setBatchProgress(null);
     setAutoSending(false);
 
     if (liveCanSend) {
@@ -531,11 +557,53 @@ export const WhatsAppAutoPage: React.FC = () => {
       );
     } else {
       showToast(
-        `${generatedCount} abordagem(ns) ALPHA AI prontas! Conecte seu WhatsApp pelo QR Code acima e clique em "Disparar automático".`,
+        `${generatedCount} abordagem(ns) ALPHA AI prontas! Conecte seu WhatsApp pelo QR Code acima para disparar automaticamente.`,
         'success'
       );
     }
   };
+
+  // Disparo 1-clique para TODOS os leads elegíveis do CRM
+  const handleDispatchAllCrm = async () => {
+    if (eligibleLeads.length === 0) {
+      showToast('Nenhum lead elegível com telefone encontrado nos filtros atuais.', 'info');
+      return;
+    }
+
+    setSelectedIds(new Set(eligibleLeads.map((l) => l.id)));
+
+    let liveQrConnected = qrState.status === 'connected';
+    try {
+      const latestQr = await fetchWhatsAppQrStatus();
+      setQrState(latestQr);
+      liveQrConnected = latestQr.status === 'connected';
+    } catch {
+      // fallback
+    }
+
+    if (liveQrConnected || integrations.whatsapp.configured) {
+      await runFullAutoPipeline(eligibleLeads);
+      return;
+    }
+
+    // Não conectado ainda: abre o QR Code automaticamente e dispara sozinho assim que escanear!
+    pendingAutoAllRef.current = eligibleLeads;
+    showToast(
+      `Escaneie o QR Code acima — assim que conectar, o disparo automático para ${eligibleLeads.length} lead(s) do CRM inicia sozinho!`,
+      'info'
+    );
+    await handleConnectQr();
+  };
+
+  // Assim que o QR Code conectar, inicia automaticamente a fila pendente
+  useEffect(() => {
+    if (qrState.status === 'connected' && pendingAutoAllRef.current && !autoSending) {
+      const queued = pendingAutoAllRef.current;
+      pendingAutoAllRef.current = null;
+      void runFullAutoPipeline(queued);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [qrState.status]);
 
   // Dispara automaticamente quando leads chegam do módulo Google Maps / Instagram
   const pipelineHandledRef = useRef(false);
@@ -951,14 +1019,10 @@ export const WhatsAppAutoPage: React.FC = () => {
               </div>
 
               <div className="md:col-span-12 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-2 border-t border-[#262A30]/70">
-                <a
-                  href="https://web.whatsapp.com"
-                  target="lead_scanner_whatsapp_web"
-                  className="inline-flex items-center gap-1.5 text-xs text-[#7FD4A0] hover:underline"
-                >
-                  <MessageCircle className="h-3.5 w-3.5" />
-                  1º passo: abrir WhatsApp Web e conectar seu QR Code oficial
-                </a>
+                <span className="text-xs text-[#9299A3]">
+                  <strong className="text-[#F5F5F5]">{eligibleLeads.length}</strong> lead(s)
+                  elegível(is) no CRM prontos para abordagem
+                </span>
 
                 <div className="flex items-center justify-end gap-2 flex-wrap">
                 {generatingBatch || autoSending ? (
@@ -974,56 +1038,88 @@ export const WhatsAppAutoPage: React.FC = () => {
                   <>
                     <button
                       type="button"
-                      disabled={selectedIds.size === 0}
-                      onClick={handleGenerateBatch}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#C5A46D] px-4 py-2 text-xs font-semibold text-[#090A0C] hover:bg-[#D4B57E] disabled:opacity-40"
+                      disabled={eligibleLeads.length === 0}
+                      onClick={() => void handleDispatchAllCrm()}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#4BA36E] px-4 py-2 text-xs font-semibold text-[#090A0C] hover:bg-[#5bb57f] disabled:opacity-40"
                     >
-                      <Sparkles className="h-3.5 w-3.5" />
-                      Gerar ALPHA AI ({selectedIds.size})
+                      <Zap className="h-3.5 w-3.5" />
+                      Disparar Automático para TODOS do CRM ({eligibleLeads.length})
                     </button>
 
-                    {canAutoSend ? (
-                      <>
-                        <button
-                          type="button"
-                          disabled={selectedIds.size === 0}
-                          onClick={() => {
-                            const targets = eligibleLeads.filter((l) => selectedIds.has(l.id));
-                            void runFullAutoPipeline(targets);
-                          }}
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-[#4BA36E] px-4 py-2 text-xs font-semibold text-[#090A0C] hover:bg-[#5bb57f] disabled:opacity-40"
-                        >
-                          <Zap className="h-3.5 w-3.5" />
-                          Gerar IA + Disparar Automático ({selectedIds.size})
-                        </button>
-                        {readyCount > 0 && (
-                          <button
-                            type="button"
-                            onClick={handleStartAutoDispatch}
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-[#4BA36E]/50 bg-[#4BA36E]/12 px-3.5 py-2 text-xs font-medium text-[#7FD4A0] hover:bg-[#4BA36E]/20"
-                          >
-                            <Play className="h-3.5 w-3.5" />
-                            Disparar prontas ({readyCount})
-                          </button>
-                        )}
-                      </>
-                    ) : (
+                    {selectedIds.size > 0 && (
                       <button
                         type="button"
-                        disabled={!nextAssistedLead}
-                        onClick={() => nextAssistedLead && void handleSendAssistedOne(nextAssistedLead)}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#4BA36E] px-4 py-2 text-xs font-semibold text-[#090A0C] hover:bg-[#5bb57f] disabled:opacity-40"
+                        onClick={handleGenerateBatch}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#262A30] bg-[#090A0C] px-3 py-2 text-xs font-medium text-[#C5A46D] hover:border-[#C5A46D]/50"
                       >
-                        <Send className="h-3.5 w-3.5" />
-                        {launchMode === 'web'
-                          ? `Abrir próximo no WhatsApp Web (${readyCount})`
-                          : `Enviar próximo no WhatsApp (${readyCount})`}
+                        <Sparkles className="h-3.5 w-3.5" />
+                        Só gerar IA ({selectedIds.size})
+                      </button>
+                    )}
+
+                    {selectedIds.size > 0 && selectedIds.size < eligibleLeads.length && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const targets = eligibleLeads.filter((l) => selectedIds.has(l.id));
+                          void runFullAutoPipeline(targets);
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#C5A46D] px-3.5 py-2 text-xs font-semibold text-[#090A0C] hover:bg-[#D4B57E]"
+                      >
+                        <Zap className="h-3.5 w-3.5" />
+                        Disparar selecionados ({selectedIds.size})
+                      </button>
+                    )}
+
+                    {canAutoSend && readyCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleStartAutoDispatch}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#4BA36E]/50 bg-[#4BA36E]/12 px-3 py-2 text-xs font-medium text-[#7FD4A0] hover:bg-[#4BA36E]/20"
+                      >
+                        <Play className="h-3.5 w-3.5" />
+                        Disparar prontas ({readyCount})
+                      </button>
+                    )}
+
+                    {!canAutoSend && nextAssistedLead && (
+                      <button
+                        type="button"
+                        onClick={() => void handleSendAssistedOne(nextAssistedLead)}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#262A30] bg-[#090A0C] px-3 py-2 text-xs font-medium text-[#F5F5F5] hover:border-[#4BA36E]/50"
+                      >
+                        <Send className="h-3.5 w-3.5 text-[#7FD4A0]" />
+                        Modo 1-Clique ({readyCount})
                       </button>
                     )}
                   </>
                 )}
                 </div>
               </div>
+
+              {batchProgress && (
+                <div className="md:col-span-12 rounded-lg border border-[#4BA36E]/35 bg-[#090A0C] p-3.5 space-y-2">
+                  <div className="flex items-center justify-between gap-2 text-xs flex-wrap">
+                    <span className="text-[#F5F5F5] font-medium flex items-center gap-2">
+                      <Loader2 className="h-3.5 w-3.5 animate-spin text-[#7FD4A0]" />
+                      Disparando {batchProgress.current} de {batchProgress.total}:{' '}
+                      <strong className="text-[#C5A46D]">{batchProgress.activeCompany}</strong>
+                    </span>
+                    <span className="text-[#9299A3] tabular-nums">
+                      {batchProgress.sent} enviada(s)
+                      {countdown !== null ? ` • Próximo envio em ${countdown}s` : ''}
+                    </span>
+                  </div>
+                  <div className="h-2 rounded-full bg-[#14161A] border border-[#262A30] overflow-hidden">
+                    <div
+                      className="h-full bg-[#4BA36E] transition-all duration-300"
+                      style={{
+                        width: `${Math.round((batchProgress.current / batchProgress.total) * 100)}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+              )}
             </div>
           </div>
 
