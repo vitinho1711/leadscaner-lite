@@ -15,6 +15,7 @@ export function loadEnv(): void {
 const ALLOWED_KEYS = new Set([
   'VITE_SUPABASE_URL',
   'VITE_SUPABASE_ANON_KEY',
+  'SUPABASE_SERVICE_ROLE_KEY',
   'GOOGLE_PLACES_API_KEY',
   'AI_PROVIDER',
   'OPENAI_API_KEY',

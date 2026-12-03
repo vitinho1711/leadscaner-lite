@@ -12,6 +12,7 @@ import { searchGooglePlaces } from './googlePlaces.ts';
 import { lookupInstagramBusinessProfile } from './instagramApi.ts';
 import { sendWhatsAppCloudMessage } from './whatsappApi.ts';
 import {
+  autoRestoreWhatsAppSession,
   connectWhatsAppQr,
   disconnectWhatsAppQr,
   getWhatsAppQrStatus,
@@ -311,4 +312,5 @@ if (process.env.NODE_ENV === 'production') {
 
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`[Lead Scanner Lite API] rodando em http://0.0.0.0:${PORT}`);
+  void autoRestoreWhatsAppSession();
 });

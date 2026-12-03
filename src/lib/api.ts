@@ -125,6 +125,7 @@ export interface WhatsAppQrStatus {
   phoneNumber: string | null;
   pushName: string | null;
   lastError: string | null;
+  persistentCloudSession?: boolean;
 }
 
 export async function fetchWhatsAppQrStatus(): Promise<WhatsAppQrStatus> {

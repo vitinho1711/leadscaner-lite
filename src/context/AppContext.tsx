@@ -212,6 +212,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   }, [refreshIntegrations]);
 
+  // Keep-alive leve a cada 4 min enquanto a aba estiver aberta (evita hibernação durante uso)
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      fetch('/api/health').catch(() => {});
+    }, 4 * 60 * 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
   const repository = useMemo(() => {
     return new DataRepository(supabaseConfigured ? user?.id ?? null : null);
   }, [supabaseConfigured, user?.id]);

@@ -109,7 +109,8 @@ export const WhatsAppAutoPage: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (qrState.status !== 'connecting' && qrState.status !== 'qr') return;
+    if (qrState.status === 'disconnected') return;
+    const intervalMs = qrState.status === 'connected' ? 15_000 : 2_000;
     const timer = window.setInterval(() => {
       fetchWhatsAppQrStatus()
         .then((st) => {
@@ -126,7 +127,7 @@ export const WhatsAppAutoPage: React.FC = () => {
         .catch(() => {
           // ignore transient poll error
         });
-    }, 2000);
+    }, intervalMs);
     return () => window.clearInterval(timer);
   }, [qrState.status, showToast]);
 
@@ -812,11 +813,22 @@ export const WhatsAppAutoPage: React.FC = () => {
                   )}
                 </div>
                 <div>
-                  <h2 className="text-sm font-semibold text-[#F5F5F5]">
-                    {qrState.status === 'connected'
-                      ? `WhatsApp conectado via QR Code${qrState.pushName ? ` — ${qrState.pushName}` : ''}`
-                      : 'Conectar WhatsApp escaneando QR Code'}
-                  </h2>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h2 className="text-sm font-semibold text-[#F5F5F5]">
+                      {qrState.status === 'connected'
+                        ? `WhatsApp conectado via QR Code${qrState.pushName ? ` — ${qrState.pushName}` : ''}`
+                        : 'Conectar WhatsApp escaneando QR Code'}
+                    </h2>
+                    {qrState.persistentCloudSession ? (
+                      <span className="px-2 py-0.5 text-[10px] font-medium rounded border border-[#4BA36E]/35 bg-[#4BA36E]/12 text-[#7FD4A0]">
+                        Sessão permanente (Supabase)
+                      </span>
+                    ) : (
+                      <span className="px-2 py-0.5 text-[10px] font-medium rounded border border-[#262A30] bg-[#090A0C] text-[#9299A3]">
+                        Sessão temporária
+                      </span>
+                    )}
+                  </div>
                   <p className="text-xs text-[#9299A3] mt-0.5 leading-relaxed">
                     {qrState.status === 'connected'
                       ? `Número ativo: ${qrState.phoneNumber || 'conectado'}. O disparo automático em lote já está liberado abaixo.`
