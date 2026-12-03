@@ -25,7 +25,12 @@ import {
   sendWhatsAppMessageApi,
 } from '../lib/api';
 import { STAGE_MAP } from '../lib/constants';
-import { buildWhatsAppUrl } from '../lib/utils';
+import {
+  buildWhatsAppUrl,
+  getWhatsAppLaunchMode,
+  setWhatsAppLaunchMode,
+  type WhatsAppLaunchMode,
+} from '../lib/utils';
 import type { AlphaReplyAnalysis, GeneratedOutreachBundle, Lead } from '../types';
 
 const QUICK_OBJECTIONS = [
@@ -76,6 +81,7 @@ export const WhatsAppAutoPage: React.FC = () => {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [delaySeconds, setDelaySeconds] = useState(25);
   const [customInstruction, setCustomInstruction] = useState('');
+  const [launchMode, setLaunchMode] = useState<WhatsAppLaunchMode>(() => getWhatsAppLaunchMode());
 
   // Queue runtime state
   const [queueMap, setQueueMap] = useState<Record<string, QueueEntry>>({});
@@ -282,14 +288,23 @@ export const WhatsAppAutoPage: React.FC = () => {
       showToast('Gere a abordagem ALPHA AI para este lead primeiro.', 'info');
       return;
     }
-    const url = buildWhatsAppUrl(lead.phone, text);
+    const url = buildWhatsAppUrl(lead.phone, text, launchMode);
     if (!url) {
       showToast('Telefone inválido para WhatsApp.', 'error');
       return;
     }
-    window.open(url, '_blank', 'noopener,noreferrer');
+    if (launchMode === 'web') {
+      window.open(url, 'lead_scanner_whatsapp_web');
+    } else {
+      window.open(url, '_blank', 'noopener,noreferrer');
+    }
     await recordLeadSent(lead, text);
-    showToast(`WhatsApp aberto e contato registrado para ${lead.company_name}.`, 'success');
+    showToast(
+      launchMode === 'web'
+        ? `WhatsApp Web aberto direto na conversa de ${lead.company_name} — só apertar Enter!`
+        : `WhatsApp aberto e contato registrado para ${lead.company_name}.`,
+      'success'
+    );
   };
 
   const handleStartAutoDispatch = async () => {
@@ -411,9 +426,13 @@ export const WhatsAppAutoPage: React.FC = () => {
         if (!replyLead.phone) throw new Error('Lead sem telefone cadastrado.');
         await sendWhatsAppMessageApi({ phone: replyLead.phone, message: editedReply });
       } else {
-        const url = buildWhatsAppUrl(replyLead.phone, editedReply);
+        const url = buildWhatsAppUrl(replyLead.phone, editedReply, launchMode);
         if (!url) throw new Error('Lead sem telefone cadastrado.');
-        window.open(url, '_blank', 'noopener,noreferrer');
+        if (launchMode === 'web') {
+          window.open(url, 'lead_scanner_whatsapp_web');
+        } else {
+          window.open(url, '_blank', 'noopener,noreferrer');
+        }
       }
 
       if (clientReply.trim()) {
@@ -599,7 +618,7 @@ export const WhatsAppAutoPage: React.FC = () => {
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-12 gap-3 pt-2 border-t border-[#262A30] items-end">
-              <div className="md:col-span-5">
+              <div className="md:col-span-6">
                 <label className="block text-[11px] text-[#9299A3] mb-1">
                   Instrução extra para a ALPHA PROSPECT AI (opcional)
                 </label>
@@ -612,8 +631,26 @@ export const WhatsAppAutoPage: React.FC = () => {
                 />
               </div>
 
+              <div className="md:col-span-4">
+                <label className="block text-[11px] text-[#9299A3] mb-1">
+                  Modo de abertura gratuito
+                </label>
+                <select
+                  value={launchMode}
+                  onChange={(e) => {
+                    const next = e.target.value as WhatsAppLaunchMode;
+                    setLaunchMode(next);
+                    setWhatsAppLaunchMode(next);
+                  }}
+                  className="w-full rounded-lg border border-[#262A30] bg-[#090A0C] px-2.5 py-2 text-xs text-[#F5F5F5]"
+                >
+                  <option value="web">WhatsApp Web Direto (Chromebook/PC)</option>
+                  <option value="app">WhatsApp App (Celular / wa.me)</option>
+                </select>
+              </div>
+
               <div className="md:col-span-2">
-                <label className="block text-[11px] text-[#9299A3] mb-1">Intervalo envio</label>
+                <label className="block text-[11px] text-[#9299A3] mb-1">Intervalo API</label>
                 <select
                   value={delaySeconds}
                   onChange={(e) => setDelaySeconds(Number(e.target.value))}
@@ -626,7 +663,17 @@ export const WhatsAppAutoPage: React.FC = () => {
                 </select>
               </div>
 
-              <div className="md:col-span-5 flex items-center justify-end gap-2 flex-wrap">
+              <div className="md:col-span-12 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-2 border-t border-[#262A30]/70">
+                <a
+                  href="https://web.whatsapp.com"
+                  target="lead_scanner_whatsapp_web"
+                  className="inline-flex items-center gap-1.5 text-xs text-[#7FD4A0] hover:underline"
+                >
+                  <MessageCircle className="h-3.5 w-3.5" />
+                  1º passo: abrir WhatsApp Web e conectar seu QR Code oficial
+                </a>
+
+                <div className="flex items-center justify-end gap-2 flex-wrap">
                 {generatingBatch || autoSending ? (
                   <button
                     type="button"
@@ -666,11 +713,14 @@ export const WhatsAppAutoPage: React.FC = () => {
                         className="inline-flex items-center gap-1.5 rounded-lg bg-[#4BA36E] px-4 py-2 text-xs font-semibold text-[#090A0C] hover:bg-[#5bb57f] disabled:opacity-40"
                       >
                         <Send className="h-3.5 w-3.5" />
-                        Enviar próximo no WhatsApp
+                        {launchMode === 'web'
+                          ? `Abrir próximo no WhatsApp Web (${readyCount})`
+                          : `Enviar próximo no WhatsApp (${readyCount})`}
                       </button>
                     )}
                   </>
                 )}
+                </div>
               </div>
             </div>
           </div>

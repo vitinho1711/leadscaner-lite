@@ -32,9 +32,40 @@ export function buildInstagramUrl(usernameOrUrl?: string | null): string | null 
   return `https://www.instagram.com/${handle}/`;
 }
 
-export function buildWhatsAppUrl(phone?: string | null, message?: string): string | null {
+const WA_MODE_STORAGE_KEY = 'lead_scanner_whatsapp_mode';
+
+export type WhatsAppLaunchMode = 'web' | 'app';
+
+export function getWhatsAppLaunchMode(): WhatsAppLaunchMode {
+  if (typeof window === 'undefined') return 'web';
+  const saved = window.localStorage.getItem(WA_MODE_STORAGE_KEY);
+  if (saved === 'app' || saved === 'web') return saved;
+  const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  return isMobile ? 'app' : 'web';
+}
+
+export function setWhatsAppLaunchMode(mode: WhatsAppLaunchMode): void {
+  if (typeof window === 'undefined') return;
+  window.localStorage.setItem(WA_MODE_STORAGE_KEY, mode);
+}
+
+export function buildWhatsAppUrl(
+  phone?: string | null,
+  message?: string,
+  mode?: WhatsAppLaunchMode
+): string | null {
   const normalized = normalizePhone(phone);
   if (!normalized) return null;
+  const resolvedMode = mode || getWhatsAppLaunchMode();
+
+  if (resolvedMode === 'web') {
+    const params = new URLSearchParams({ phone: normalized });
+    if (message?.trim()) {
+      params.set('text', message.trim());
+    }
+    return `https://web.whatsapp.com/send?${params.toString()}`;
+  }
+
   const base = `https://wa.me/${normalized}`;
   if (message?.trim()) {
     return `${base}?text=${encodeURIComponent(message.trim())}`;
