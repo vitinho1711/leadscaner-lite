@@ -11,6 +11,13 @@ import { getIntegrationsStatus, loadEnv, saveEnvKeys } from './envStore.ts';
 import { searchGooglePlaces } from './googlePlaces.ts';
 import { lookupInstagramBusinessProfile } from './instagramApi.ts';
 import { sendWhatsAppCloudMessage } from './whatsappApi.ts';
+import {
+  connectWhatsAppQr,
+  disconnectWhatsAppQr,
+  getWhatsAppQrStatus,
+  isWhatsAppQrConnected,
+  sendWhatsAppQrMessage,
+} from './whatsappQr.ts';
 
 loadEnv();
 
@@ -222,25 +229,58 @@ app.post('/api/ai/reply-assistant', async (req, res) => {
   }
 });
 
-// WhatsApp Cloud API Oficial (Meta) — Envio Automático
+// WhatsApp QR Code — Conexão direta via escaneamento no celular
+app.get('/api/whatsapp/qr/status', (_req, res) => {
+  res.json(getWhatsAppQrStatus());
+});
+
+app.post('/api/whatsapp/qr/connect', async (_req, res) => {
+  try {
+    const status = await connectWhatsAppQr();
+    res.json(status);
+  } catch (error) {
+    res.status(500).json({
+      error: error instanceof Error ? error.message : 'Erro ao gerar QR Code do WhatsApp.',
+    });
+  }
+});
+
+app.post('/api/whatsapp/qr/disconnect', async (_req, res) => {
+  try {
+    const status = await disconnectWhatsAppQr();
+    res.json(status);
+  } catch (error) {
+    res.status(500).json({
+      error: error instanceof Error ? error.message : 'Erro ao desconectar WhatsApp.',
+    });
+  }
+});
+
+// Envio automático WhatsApp (usa sessão QR Code se conectada, ou WhatsApp Cloud API da Meta)
 app.post('/api/whatsapp/send', async (req, res) => {
   try {
+    const { phone, message } = req.body as { phone?: string; message?: string };
+    if (!phone?.trim() || !message?.trim()) {
+      res.status(400).json({ error: 'Informe telefone e mensagem para envio no WhatsApp.' });
+      return;
+    }
+
+    if (isWhatsAppQrConnected()) {
+      const result = await sendWhatsAppQrMessage(phone, message);
+      res.json(result);
+      return;
+    }
+
     const accessToken = process.env.WHATSAPP_ACCESS_TOKEN?.trim();
     const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID?.trim();
 
     if (!accessToken || !phoneNumberId) {
       res.status(400).json({
         code: 'MISSING_API_KEY',
-        keyName: 'WHATSAPP_ACCESS_TOKEN e WHATSAPP_PHONE_NUMBER_ID',
+        keyName: 'WhatsApp QR Code ou WHATSAPP_ACCESS_TOKEN',
         error:
-          'WhatsApp Cloud API não configurada. Adicione WHATSAPP_ACCESS_TOKEN e WHATSAPP_PHONE_NUMBER_ID em Configurações para envio automático direto, ou utilize o envio em 1 clique pelo WhatsApp Web/App.',
+          'Conecte seu WhatsApp escaneando o QR Code no topo da tela (ou configure a WhatsApp Cloud API em Configurações) para disparar automaticamente.',
       });
-      return;
-    }
-
-    const { phone, message } = req.body as { phone?: string; message?: string };
-    if (!phone?.trim() || !message?.trim()) {
-      res.status(400).json({ error: 'Informe telefone e mensagem para envio no WhatsApp.' });
       return;
     }
 
@@ -253,7 +293,7 @@ app.post('/api/whatsapp/send', async (req, res) => {
     res.json(result);
   } catch (error) {
     res.status(502).json({
-      error: error instanceof Error ? error.message : 'Falha ao enviar via WhatsApp Cloud API.',
+      error: error instanceof Error ? error.message : 'Falha ao enviar mensagem no WhatsApp.',
     });
   }
 });

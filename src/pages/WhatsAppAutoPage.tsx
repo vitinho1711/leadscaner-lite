@@ -1,6 +1,5 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertCircle,
   Award,
   Check,
   CheckCircle2,
@@ -9,20 +8,26 @@ import {
   MessageCircle,
   Pause,
   Play,
+  QrCode,
   RefreshCw,
   Search,
   Send,
-  Settings,
   ShieldAlert,
+  Smartphone,
   Sparkles,
+  Unplug,
   Zap,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import {
   analyzeClientReply,
   ApiError,
+  connectWhatsAppQrApi,
+  disconnectWhatsAppQrApi,
+  fetchWhatsAppQrStatus,
   generateAiOutreach,
   sendWhatsAppMessageApi,
+  type WhatsAppQrStatus,
 } from '../lib/api';
 import { STAGE_MAP } from '../lib/constants';
 import {
@@ -74,12 +79,88 @@ export const WhatsAppAutoPage: React.FC = () => {
 
   const [tab, setTab] = useState<'queue' | 'objections'>('queue');
 
+  // WhatsApp QR Code session state
+  const [qrState, setQrState] = useState<WhatsAppQrStatus>({
+    status: 'disconnected',
+    qrDataUrl: null,
+    phoneNumber: null,
+    pushName: null,
+    lastError: null,
+  });
+  const [qrActionLoading, setQrActionLoading] = useState(false);
+
+  const canAutoSend = qrState.status === 'connected' || integrations.whatsapp.configured;
+
+  useEffect(() => {
+    let mounted = true;
+    fetchWhatsAppQrStatus()
+      .then((st) => {
+        if (mounted) setQrState(st);
+      })
+      .catch(() => {
+        // ignore offline check
+      });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (qrState.status !== 'connecting' && qrState.status !== 'qr') return;
+    const timer = window.setInterval(() => {
+      fetchWhatsAppQrStatus()
+        .then((st) => {
+          setQrState((prev) => {
+            if (prev.status !== 'connected' && st.status === 'connected') {
+              showToast(
+                `WhatsApp conectado com sucesso${st.phoneNumber ? ` (${st.phoneNumber})` : ''}!`,
+                'success'
+              );
+            }
+            return st;
+          });
+        })
+        .catch(() => {
+          // ignore transient poll error
+        });
+    }, 2000);
+    return () => window.clearInterval(timer);
+  }, [qrState.status, showToast]);
+
+  const handleConnectQr = async () => {
+    setQrActionLoading(true);
+    try {
+      const st = await connectWhatsAppQrApi();
+      setQrState(st);
+      if (st.status === 'connected') {
+        showToast('WhatsApp já conectado!', 'success');
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Erro ao gerar QR Code.', 'error');
+    } finally {
+      setQrActionLoading(false);
+    }
+  };
+
+  const handleDisconnectQr = async () => {
+    setQrActionLoading(true);
+    try {
+      const st = await disconnectWhatsAppQrApi();
+      setQrState(st);
+      showToast('WhatsApp desconectado.', 'info');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Erro ao desconectar WhatsApp.', 'error');
+    } finally {
+      setQrActionLoading(false);
+    }
+  };
+
   // Queue filters
   const [search, setSearch] = useState('');
   const [onlyWithoutSite, setOnlyWithoutSite] = useState(true);
   const [onlyNotApproached, setOnlyNotApproached] = useState(true);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [delaySeconds, setDelaySeconds] = useState(25);
+  const [delaySeconds, setDelaySeconds] = useState(30);
   const [customInstruction, setCustomInstruction] = useState('');
   const [launchMode, setLaunchMode] = useState<WhatsAppLaunchMode>(() => getWhatsAppLaunchMode());
 
@@ -308,9 +389,9 @@ export const WhatsAppAutoPage: React.FC = () => {
   };
 
   const handleStartAutoDispatch = async () => {
-    if (!integrations.whatsapp.configured) {
+    if (!canAutoSend) {
       showToast(
-        'Para envio 100% automático sem cliques, configure a WhatsApp Cloud API em Configurações. Ou use o envio 1-clique abaixo.',
+        'Conecte seu WhatsApp escaneando o QR Code acima para disparar automaticamente.',
         'info'
       );
       return;
@@ -486,23 +567,23 @@ export const WhatsAppAutoPage: React.FC = () => {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setActivePage('settings')}
-          className="inline-flex items-center gap-2 rounded-lg border border-[#262A30] bg-[#14161A] px-3 py-1.5 text-xs hover:border-[#343A43] self-start sm:self-auto"
-        >
+        <div className="inline-flex items-center gap-2 rounded-lg border border-[#262A30] bg-[#14161A] px-3 py-1.5 text-xs self-start sm:self-auto">
           <span
             className={`h-2 w-2 rounded-full ${
-              integrations.whatsapp.configured ? 'bg-[#4BA36E]' : 'bg-[#C5A46D]'
+              canAutoSend ? 'bg-[#4BA36E]' : 'bg-[#C5A46D]'
             }`}
           />
           <span className="text-[#9299A3]">
-            WhatsApp Cloud API:{' '}
+            WhatsApp:{' '}
             <strong className="text-[#F5F5F5]">
-              {integrations.whatsapp.configured ? 'Automático ativo' : 'Modo 1-Clique'}
+              {qrState.status === 'connected'
+                ? `Conectado ${qrState.phoneNumber || ''}`
+                : integrations.whatsapp.configured
+                  ? 'Cloud API ativa'
+                  : 'Desconectado (escaneie QR)'}
             </strong>
           </span>
-        </button>
+        </div>
       </div>
 
       {/* Tabs */}
@@ -536,30 +617,127 @@ export const WhatsAppAutoPage: React.FC = () => {
       {/* TAB 1: AUTOMATIC / ASSISTED WHATSAPP QUEUE */}
       {tab === 'queue' && (
         <div className="space-y-4">
-          {/* Cloud API info banner */}
-          {!integrations.whatsapp.configured && (
-            <div className="rounded-xl border border-[#262A30] bg-[#14161A] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex items-start gap-3">
-                <AlertCircle className="h-4 w-4 text-[#C5A46D] shrink-0 mt-0.5" />
-                <div className="text-xs text-[#9299A3] leading-relaxed">
-                  <strong className="text-[#F5F5F5]">Modo Assistido 1-Clique ativo:</strong> a IA
-                  gera todas as abordagens automaticamente e você dispara um a um com 1 clique no
-                  WhatsApp. Para disparo <strong className="text-[#F5F5F5]">100% automático</strong>{' '}
-                  em segundo plano, conecte a{' '}
-                  <strong className="text-[#E5C996]">WhatsApp Cloud API oficial da Meta</strong> em
-                  Configurações.
+          {/* WhatsApp QR Code Connection Card */}
+          <div className="rounded-xl border border-[#262A30] bg-[#14161A] p-5">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div className="flex items-start gap-3.5">
+                <div
+                  className={`h-10 w-10 rounded-lg border flex items-center justify-center shrink-0 ${
+                    qrState.status === 'connected'
+                      ? 'border-[#4BA36E]/40 bg-[#4BA36E]/12 text-[#7FD4A0]'
+                      : 'border-[#C5A46D]/35 bg-[#C5A46D]/10 text-[#C5A46D]'
+                  }`}
+                >
+                  {qrState.status === 'connected' ? (
+                    <CheckCircle2 className="h-5 w-5" />
+                  ) : (
+                    <QrCode className="h-5 w-5" />
+                  )}
+                </div>
+                <div>
+                  <h2 className="text-sm font-semibold text-[#F5F5F5]">
+                    {qrState.status === 'connected'
+                      ? `WhatsApp conectado via QR Code${qrState.pushName ? ` — ${qrState.pushName}` : ''}`
+                      : 'Conectar WhatsApp escaneando QR Code'}
+                  </h2>
+                  <p className="text-xs text-[#9299A3] mt-0.5 leading-relaxed">
+                    {qrState.status === 'connected'
+                      ? `Número ativo: ${qrState.phoneNumber || 'conectado'}. O disparo automático em lote já está liberado abaixo.`
+                      : 'Clique em "Gerar QR Code", abra o WhatsApp no celular → Aparelhos conectados → Conectar aparelho e aponte a câmera.'}
+                  </p>
+                  {qrState.lastError && (
+                    <p className="text-xs text-[#DF9494] mt-1.5">{qrState.lastError}</p>
+                  )}
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setActivePage('settings')}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#C5A46D]/40 bg-[#C5A46D]/10 px-3 py-1.5 text-xs font-medium text-[#E5C996] hover:bg-[#C5A46D]/20 shrink-0 self-start sm:self-auto"
-              >
-                <Settings className="h-3.5 w-3.5" />
-                Configurar Cloud API
-              </button>
+
+              <div className="flex items-center gap-2 shrink-0 self-start md:self-auto">
+                {qrState.status === 'connected' ? (
+                  <button
+                    type="button"
+                    disabled={qrActionLoading}
+                    onClick={handleDisconnectQr}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#B55D5D]/40 bg-[#B55D5D]/10 px-3.5 py-2 text-xs font-medium text-[#DF9494] hover:bg-[#B55D5D]/20 disabled:opacity-50"
+                  >
+                    {qrActionLoading ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Unplug className="h-3.5 w-3.5" />
+                    )}
+                    Desconectar
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      disabled={qrActionLoading}
+                      onClick={handleConnectQr}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#C5A46D] px-4 py-2 text-xs font-semibold text-[#090A0C] hover:bg-[#D4B57E] disabled:opacity-50"
+                    >
+                      {qrActionLoading || qrState.status === 'connecting' ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <QrCode className="h-3.5 w-3.5" />
+                      )}
+                      {qrState.status === 'qr' ? 'Atualizar QR Code' : 'Gerar QR Code'}
+                    </button>
+                    {(qrState.status === 'qr' || qrState.status === 'connecting') && (
+                      <button
+                        type="button"
+                        onClick={handleDisconnectQr}
+                        className="rounded-lg border border-[#262A30] bg-[#090A0C] px-3 py-2 text-xs text-[#9299A3] hover:text-[#F5F5F5]"
+                      >
+                        Cancelar
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
             </div>
-          )}
+
+            {/* Live Scannable QR Code Display */}
+            {(qrState.status === 'qr' || qrState.status === 'connecting') && (
+              <div className="mt-5 pt-5 border-t border-[#262A30] flex flex-col sm:flex-row items-center gap-6">
+                <div className="rounded-xl bg-white p-3 shrink-0 w-[224px] h-[224px] flex items-center justify-center">
+                  {qrState.qrDataUrl ? (
+                    <img
+                      src={qrState.qrDataUrl}
+                      alt="QR Code para conectar WhatsApp"
+                      className="w-full h-full object-contain"
+                    />
+                  ) : (
+                    <div className="flex flex-col items-center gap-2 text-[#090A0C] text-xs">
+                      <Loader2 className="h-6 w-6 animate-spin" />
+                      <span>Gerando QR Code...</span>
+                    </div>
+                  )}
+                </div>
+
+                <div className="space-y-2.5 text-xs text-[#9299A3]">
+                  <p className="text-sm font-medium text-[#F5F5F5] flex items-center gap-2">
+                    <Smartphone className="h-4 w-4 text-[#C5A46D]" />
+                    Como conectar em 10 segundos:
+                  </p>
+                  <ol className="list-decimal list-inside space-y-1.5 leading-relaxed">
+                    <li>Abra o <strong className="text-[#F5F5F5]">WhatsApp</strong> no seu celular.</li>
+                    <li>
+                      Toque em <strong className="text-[#F5F5F5]">Mais opções (⋮)</strong> ou{' '}
+                      <strong className="text-[#F5F5F5]">Configurações</strong> →{' '}
+                      <strong className="text-[#F5F5F5]">Aparelhos conectados</strong>.
+                    </li>
+                    <li>
+                      Toque em <strong className="text-[#F5F5F5]">Conectar aparelho</strong> e aponte
+                      a câmera para o QR Code ao lado.
+                    </li>
+                  </ol>
+                  <p className="text-[11px] text-[#68707C] pt-1">
+                    O QR Code atualiza automaticamente. Recomenda-se usar número dedicado, intervalo
+                    de 30–60s entre envios e respeitar pedidos de não contato.
+                  </p>
+                </div>
+              </div>
+            )}
+          </div>
 
           {/* Controls Card */}
           <div className="rounded-xl border border-[#262A30] bg-[#14161A] p-4 space-y-4">
@@ -695,7 +873,7 @@ export const WhatsAppAutoPage: React.FC = () => {
                       Gerar ALPHA AI ({selectedIds.size})
                     </button>
 
-                    {integrations.whatsapp.configured ? (
+                    {canAutoSend ? (
                       <button
                         type="button"
                         disabled={readyCount === 0}
@@ -844,7 +1022,7 @@ export const WhatsAppAutoPage: React.FC = () => {
                               WhatsApp 1-Clique
                             </button>
 
-                            {integrations.whatsapp.configured && (
+                            {canAutoSend && (
                               <button
                                 type="button"
                                 disabled={entry.status === 'sending'}
@@ -1140,7 +1318,7 @@ export const WhatsAppAutoPage: React.FC = () => {
                     Responder no WhatsApp
                   </button>
 
-                  {integrations.whatsapp.configured && (
+                  {canAutoSend && (
                     <button
                       type="button"
                       disabled={sendingSingleWa || !replyLead?.phone}

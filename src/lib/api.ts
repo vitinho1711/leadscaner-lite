@@ -119,10 +119,34 @@ export async function analyzeClientReply(params: {
   });
 }
 
+export interface WhatsAppQrStatus {
+  status: 'disconnected' | 'connecting' | 'qr' | 'connected';
+  qrDataUrl: string | null;
+  phoneNumber: string | null;
+  pushName: string | null;
+  lastError: string | null;
+}
+
+export async function fetchWhatsAppQrStatus(): Promise<WhatsAppQrStatus> {
+  return requestJson<WhatsAppQrStatus>('/api/whatsapp/qr/status');
+}
+
+export async function connectWhatsAppQrApi(): Promise<WhatsAppQrStatus> {
+  return requestJson<WhatsAppQrStatus>('/api/whatsapp/qr/connect', {
+    method: 'POST',
+  });
+}
+
+export async function disconnectWhatsAppQrApi(): Promise<WhatsAppQrStatus> {
+  return requestJson<WhatsAppQrStatus>('/api/whatsapp/qr/disconnect', {
+    method: 'POST',
+  });
+}
+
 export async function sendWhatsAppMessageApi(params: {
   phone: string;
   message: string;
-}): Promise<{ ok: boolean; messageId: string | null; recipient: string }> {
+}): Promise<{ ok: boolean; messageId: string | null; recipient: string; via?: string }> {
   return requestJson('/api/whatsapp/send', {
     method: 'POST',
     body: JSON.stringify(params),
