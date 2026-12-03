@@ -10,6 +10,7 @@ import {
   ShieldCheck,
   Sparkles,
   Upload,
+  Zap,
 } from 'lucide-react';
 import { InstagramIcon } from '../components/ui/Icons';
 import { useApp } from '../context/AppContext';
@@ -33,6 +34,7 @@ export const InstagramPage: React.FC = () => {
     setActivePage,
     setSelectedLeadIdForModal,
     openAiForLead,
+    sendLeadsToAutoDispatch,
     showToast,
   } = useApp();
 
@@ -220,7 +222,7 @@ export const InstagramPage: React.FC = () => {
     });
   }, [csvRows, leads]);
 
-  const handleImportCsv = async () => {
+  const handleImportCsv = async (launchAutoDispatch = false) => {
     const newRows = enrichedCsvRows.filter(
       (r) => !r.alreadyInCrm && (!csvOnlyWithoutSite || !r.website)
     );
@@ -260,14 +262,27 @@ export const InstagramPage: React.FC = () => {
         }))
       );
 
+      setCsvRows([]);
+      setCsvFileName(null);
+
+      if (launchAutoDispatch) {
+        const withPhoneIds = res.inserted.filter((l) => Boolean(l.phone?.trim())).map((l) => l.id);
+        if (withPhoneIds.length > 0) {
+          showToast(
+            `${res.inserted.length} perfil(is) importados! Iniciando Disparo Automático no WhatsApp...`,
+            'success'
+          );
+          sendLeadsToAutoDispatch(withPhoneIds, true);
+          return;
+        }
+      }
+
       showToast(
         `${res.inserted.length} perfil(is) importados para o CRM${
           res.skippedDuplicates > 0 ? ` (${res.skippedDuplicates} duplicado(s) ignorados)` : ''
         }.`,
         'success'
       );
-      setCsvRows([]);
-      setCsvFileName(null);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Erro ao importar CSV.', 'error');
     } finally {
@@ -689,19 +704,30 @@ export const InstagramPage: React.FC = () => {
                     Importar apenas SEM site na bio
                   </label>
                 </div>
-                <button
-                  type="button"
-                  disabled={importingCsv}
-                  onClick={handleImportCsv}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#C5A46D] px-4 py-2 text-xs font-semibold text-[#090A0C] hover:bg-[#D4B57E] disabled:opacity-50"
-                >
-                  {importingCsv ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <Download className="h-3.5 w-3.5" />
-                  )}
-                  Importar para o CRM
-                </button>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <button
+                    type="button"
+                    disabled={importingCsv}
+                    onClick={() => void handleImportCsv(false)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#262A30] bg-[#090A0C] px-3.5 py-2 text-xs font-medium text-[#F5F5F5] hover:border-[#343A43] disabled:opacity-50"
+                  >
+                    <Download className="h-3.5 w-3.5 text-[#9299A3]" />
+                    Só importar
+                  </button>
+                  <button
+                    type="button"
+                    disabled={importingCsv}
+                    onClick={() => void handleImportCsv(true)}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#C5A46D] px-4 py-2 text-xs font-semibold text-[#090A0C] hover:bg-[#D4B57E] disabled:opacity-50"
+                  >
+                    {importingCsv ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Zap className="h-3.5 w-3.5" />
+                    )}
+                    Importar e Disparar Automático
+                  </button>
+                </div>
               </div>
 
               <div className="overflow-x-auto rounded-lg border border-[#262A30]">

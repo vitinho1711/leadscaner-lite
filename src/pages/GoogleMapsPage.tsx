@@ -11,6 +11,7 @@ import {
   Search,
   Settings,
   Star,
+  Zap,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { ApiError, searchGoogleMapsLeads } from '../lib/api';
@@ -19,13 +20,22 @@ import { findDuplicateLead } from '../lib/repository';
 import type { GoogleMapsCandidate } from '../types';
 
 export const GoogleMapsPage: React.FC = () => {
-  const { leads, integrations, importLeads, createCampaign, setActivePage, showToast } = useApp();
+  const {
+    leads,
+    integrations,
+    importLeads,
+    createCampaign,
+    setActivePage,
+    sendLeadsToAutoDispatch,
+    showToast,
+  } = useApp();
 
   const [niche, setNiche] = useState('');
   const [city, setCity] = useState('');
   const [stateUf, setStateUf] = useState('SP');
   const [maxResults, setMaxResults] = useState(40);
   const [onlyWithoutWebsite, setOnlyWithoutWebsite] = useState(true);
+  const [autoForwardToDispatch, setAutoForwardToDispatch] = useState(true);
 
   const [searching, setSearching] = useState(false);
   const [importing, setImporting] = useState(false);
@@ -97,18 +107,67 @@ export const GoogleMapsPage: React.FC = () => {
       setExcludedWithSite(data.excludedWithSite);
       setSiteFilter(onlyWithoutWebsite ? 'without_site' : 'all');
 
-      // Pré-seleciona empresas sem site que ainda não estão no CRM
+      // Identifica novos leads sem site (e prioriza os que têm telefone para disparo)
       const autoSelected = new Set<string>();
+      const newEligibleCandidates: GoogleMapsCandidate[] = [];
       for (const item of data.results) {
         const dup = findDuplicateLead(leads, {
           google_place_id: item.google_place_id,
           phone: item.phone,
         });
-        if (!item.has_website && !dup) {
+        if (!dup && (!onlyWithoutWebsite || !item.has_website)) {
           autoSelected.add(item.google_place_id);
+          newEligibleCandidates.push(item);
         }
       }
       setSelectedIds(autoSelected);
+
+      // Se ativado, importa automaticamente os leads com telefone e já inicia o Disparo Automático
+      if (autoForwardToDispatch && newEligibleCandidates.length > 0) {
+        const withPhone = newEligibleCandidates.filter((c) => Boolean(c.phone?.trim()));
+        if (withPhone.length > 0) {
+          const campaign = await createCampaign({
+            name: `${niche.trim()} — ${city.trim()}/${stateUf}`,
+            source: 'google_maps',
+            niche: niche.trim(),
+            city: city.trim(),
+            state: stateUf,
+            target_count: maxResults,
+            imported_count: withPhone.length,
+          });
+
+          const imported = await importLeads(
+            withPhone.map((item) => ({
+              campaign_id: campaign.id,
+              company_name: item.company_name,
+              phone: item.phone,
+              address: item.address,
+              website: item.website,
+              city: item.city,
+              state: item.state,
+              niche: item.niche,
+              category: item.category,
+              source: 'google_maps',
+              google_place_id: item.google_place_id,
+              google_maps_url: item.google_maps_url,
+              google_rating: item.google_rating,
+              google_reviews_count: item.google_reviews_count,
+              status: 'novo_lead',
+            }))
+          );
+
+          const readyIds = imported.inserted.map((l) => l.id);
+          if (readyIds.length > 0) {
+            showToast(
+              `${readyIds.length} lead(s) SEM site importados! Iniciando ALPHA AI + Disparo Automático...`,
+              'success'
+            );
+            sendLeadsToAutoDispatch(readyIds, true);
+            return;
+          }
+        }
+      }
+
       showToast(
         onlyWithoutWebsite
           ? `${data.results.length} empresa(s) SEM site encontradas (${data.excludedWithSite} com site descartadas).`
@@ -154,7 +213,7 @@ export const GoogleMapsPage: React.FC = () => {
     setSelectedIds(next);
   };
 
-  const handleImportSelected = async () => {
+  const handleImportSelected = async (launchAutoDispatch = false) => {
     const chosen = enrichedResults.filter(
       (item) => selectedIds.has(item.google_place_id) && !item.alreadyInCrm
     );
@@ -196,6 +255,24 @@ export const GoogleMapsPage: React.FC = () => {
       );
 
       setSelectedIds(new Set());
+
+      if (launchAutoDispatch) {
+        const withPhoneIds = res.inserted.filter((l) => Boolean(l.phone?.trim())).map((l) => l.id);
+        if (withPhoneIds.length > 0) {
+          showToast(
+            `${res.inserted.length} lead(s) salvos! Enviando ${withPhoneIds.length} com WhatsApp para disparo automático...`,
+            'success'
+          );
+          sendLeadsToAutoDispatch(withPhoneIds, true);
+          return;
+        }
+        showToast(
+          `${res.inserted.length} lead(s) importados, mas nenhum possui telefone para WhatsApp.`,
+          'info'
+        );
+        return;
+      }
+
       showToast(
         `${res.inserted.length} lead(s) importados para o CRM${
           res.skippedDuplicates > 0 ? ` (${res.skippedDuplicates} duplicado(s) ignorados)` : ''
@@ -329,28 +406,49 @@ export const GoogleMapsPage: React.FC = () => {
           </div>
         </div>
 
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
-          <label className="inline-flex items-center gap-2.5 text-xs text-[#F5F5F5] cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={onlyWithoutWebsite}
-              onChange={(e) => setOnlyWithoutWebsite(e.target.checked)}
-              className="h-4 w-4 rounded border-[#343A43] bg-[#090A0C] accent-[#C5A46D] cursor-pointer"
-            />
-            <span>
-              Trazer <strong className="text-[#C5A46D]">apenas empresas SEM site</strong>{' '}
-              <span className="text-[#9299A3]">(descarta automaticamente quem já possui site)</span>
-            </span>
-          </label>
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pt-1">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-5">
+            <label className="inline-flex items-center gap-2 text-xs text-[#F5F5F5] cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={onlyWithoutWebsite}
+                onChange={(e) => setOnlyWithoutWebsite(e.target.checked)}
+                className="h-4 w-4 rounded border-[#343A43] bg-[#090A0C] accent-[#C5A46D] cursor-pointer"
+              />
+              <span>
+                Apenas empresas <strong className="text-[#C5A46D]">SEM site</strong>
+              </span>
+            </label>
+
+            <label className="inline-flex items-center gap-2 text-xs text-[#F5F5F5] cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={autoForwardToDispatch}
+                onChange={(e) => setAutoForwardToDispatch(e.target.checked)}
+                className="h-4 w-4 rounded border-[#343A43] bg-[#090A0C] accent-[#4BA36E] cursor-pointer"
+              />
+              <span>
+                Ao puxar, enviar direto para{' '}
+                <strong className="text-[#7FD4A0]">Disparo Automático no WhatsApp</strong>
+              </span>
+            </label>
+          </div>
           <button
             type="submit"
             disabled={searching}
-            className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#C5A46D] px-5 py-2.5 text-sm font-semibold text-[#090A0C] hover:bg-[#D4B57E] transition-colors disabled:opacity-50"
+            className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#C5A46D] px-5 py-2.5 text-sm font-semibold text-[#090A0C] hover:bg-[#D4B57E] transition-colors disabled:opacity-50 shrink-0"
           >
             {searching ? (
               <>
                 <Loader2 className="h-4 w-4 animate-spin" />
-                Buscando empresas sem site...
+                {autoForwardToDispatch
+                  ? 'Puxando leads e preparando disparo...'
+                  : 'Buscando empresas sem site...'}
+              </>
+            ) : autoForwardToDispatch ? (
+              <>
+                <Zap className="h-4 w-4" />
+                Puxar leads e Disparar Automático
               </>
             ) : (
               <>
@@ -432,15 +530,24 @@ export const GoogleMapsPage: React.FC = () => {
               <button
                 type="button"
                 disabled={importing || selectedIds.size === 0}
-                onClick={handleImportSelected}
+                onClick={() => void handleImportSelected(false)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#262A30] bg-[#090A0C] px-3 py-1.5 text-xs font-medium text-[#F5F5F5] hover:border-[#343A43] disabled:opacity-40"
+              >
+                <Download className="h-3.5 w-3.5 text-[#9299A3]" />
+                Só importar ({selectedIds.size})
+              </button>
+              <button
+                type="button"
+                disabled={importing || selectedIds.size === 0}
+                onClick={() => void handleImportSelected(true)}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-[#C5A46D] px-3.5 py-1.5 text-xs font-semibold text-[#090A0C] hover:bg-[#D4B57E] disabled:opacity-40"
               >
                 {importing ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                 ) : (
-                  <Download className="h-3.5 w-3.5" />
+                  <Zap className="h-3.5 w-3.5" />
                 )}
-                Importar para o CRM ({selectedIds.size})
+                Importar e Disparar Automático ({selectedIds.size})
               </button>
             </div>
           </div>

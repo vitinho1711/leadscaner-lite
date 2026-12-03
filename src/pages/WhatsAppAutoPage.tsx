@@ -74,6 +74,9 @@ export const WhatsAppAutoPage: React.FC = () => {
     updateLead,
     setActivePage,
     setSelectedLeadIdForModal,
+    autoDispatchLeadIds,
+    autoStartDispatch,
+    clearAutoDispatchTrigger,
     showToast,
   } = useApp();
 
@@ -446,10 +449,116 @@ export const WhatsAppAutoPage: React.FC = () => {
     setCountdown(null);
     setAutoSending(false);
     showToast(
-      `Disparo automático finalizado: ${sentCount} de ${readyLeads.length} mensagens enviadas via WhatsApp Cloud API.`,
+      `Disparo automático finalizado: ${sentCount} de ${readyLeads.length} mensagens enviadas no WhatsApp.`,
       sentCount > 0 ? 'success' : 'error'
     );
   };
+
+  // Pipeline unificado: Gera ALPHA PROSPECT AI e já envia no WhatsApp lead por lead
+  const runFullAutoPipeline = async (targetLeads: Lead[]) => {
+    if (targetLeads.length === 0) return;
+
+    let liveQrConnected = qrState.status === 'connected';
+    try {
+      const latestQr = await fetchWhatsAppQrStatus();
+      setQrState(latestQr);
+      liveQrConnected = latestQr.status === 'connected';
+    } catch {
+      // fallback para estado atual
+    }
+
+    const liveCanSend = liveQrConnected || integrations.whatsapp.configured;
+
+    stopSignalRef.current = false;
+    setAutoSending(true);
+    let generatedCount = 0;
+    let sentCount = 0;
+
+    if (!liveCanSend) {
+      showToast(
+        `Gerando ${targetLeads.length} abordagens ALPHA AI... Escaneie o QR Code acima para disparar automaticamente.`,
+        'info'
+      );
+    }
+
+    for (let i = 0; i < targetLeads.length; i += 1) {
+      if (stopSignalRef.current) break;
+      const lead = targetLeads[i];
+      if (!lead.phone?.trim()) continue;
+
+      const entry = await generateForLead(lead);
+      if (!entry || !entry.selectedMessage.trim()) continue;
+      generatedCount += 1;
+
+      if (stopSignalRef.current) break;
+
+      if (liveCanSend) {
+        setQueueMap((prev) => ({
+          ...prev,
+          [lead.id]: { ...prev[lead.id], status: 'sending', error: undefined },
+        }));
+
+        try {
+          await sendWhatsAppMessageApi({ phone: lead.phone, message: entry.selectedMessage });
+          await recordLeadSent(lead, entry.selectedMessage);
+          sentCount += 1;
+        } catch (err) {
+          const message = err instanceof Error ? err.message : 'Falha no envio WhatsApp.';
+          setQueueMap((prev) => ({
+            ...prev,
+            [lead.id]: { ...prev[lead.id], status: 'error', error: message },
+          }));
+        }
+
+        if (i < targetLeads.length - 1 && !stopSignalRef.current) {
+          for (let s = delaySeconds; s > 0; s -= 1) {
+            if (stopSignalRef.current) break;
+            setCountdown(s);
+            await new Promise((r) => setTimeout(r, 1000));
+          }
+          setCountdown(null);
+        }
+      }
+    }
+
+    setCountdown(null);
+    setAutoSending(false);
+
+    if (liveCanSend) {
+      showToast(
+        `Pipeline automático concluído: ${sentCount} de ${targetLeads.length} leads abordados no WhatsApp!`,
+        sentCount > 0 ? 'success' : 'error'
+      );
+    } else {
+      showToast(
+        `${generatedCount} abordagem(ns) ALPHA AI prontas! Conecte seu WhatsApp pelo QR Code acima e clique em "Disparar automático".`,
+        'success'
+      );
+    }
+  };
+
+  // Dispara automaticamente quando leads chegam do módulo Google Maps / Instagram
+  const pipelineHandledRef = useRef(false);
+  useEffect(() => {
+    if (autoDispatchLeadIds.length === 0 || pipelineHandledRef.current) return;
+    const idSet = new Set(autoDispatchLeadIds);
+    const matchedLeads = leads.filter((l) => idSet.has(l.id) && Boolean(l.phone?.trim()));
+    if (matchedLeads.length === 0) return;
+
+    pipelineHandledRef.current = true;
+    setTab('queue');
+    setSelectedIds(new Set(matchedLeads.map((l) => l.id)));
+    clearAutoDispatchTrigger();
+
+    if (autoStartDispatch) {
+      void runFullAutoPipeline(matchedLeads).finally(() => {
+        pipelineHandledRef.current = false;
+      });
+    } else {
+      pipelineHandledRef.current = false;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoDispatchLeadIds, autoStartDispatch, leads]);
 
   const handleStopProcess = () => {
     stopSignalRef.current = true;
@@ -874,15 +983,30 @@ export const WhatsAppAutoPage: React.FC = () => {
                     </button>
 
                     {canAutoSend ? (
-                      <button
-                        type="button"
-                        disabled={readyCount === 0}
-                        onClick={handleStartAutoDispatch}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#4BA36E] px-4 py-2 text-xs font-semibold text-[#090A0C] hover:bg-[#5bb57f] disabled:opacity-40"
-                      >
-                        <Play className="h-3.5 w-3.5" />
-                        Disparar automático ({readyCount})
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          disabled={selectedIds.size === 0}
+                          onClick={() => {
+                            const targets = eligibleLeads.filter((l) => selectedIds.has(l.id));
+                            void runFullAutoPipeline(targets);
+                          }}
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-[#4BA36E] px-4 py-2 text-xs font-semibold text-[#090A0C] hover:bg-[#5bb57f] disabled:opacity-40"
+                        >
+                          <Zap className="h-3.5 w-3.5" />
+                          Gerar IA + Disparar Automático ({selectedIds.size})
+                        </button>
+                        {readyCount > 0 && (
+                          <button
+                            type="button"
+                            onClick={handleStartAutoDispatch}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-[#4BA36E]/50 bg-[#4BA36E]/12 px-3.5 py-2 text-xs font-medium text-[#7FD4A0] hover:bg-[#4BA36E]/20"
+                          >
+                            <Play className="h-3.5 w-3.5" />
+                            Disparar prontas ({readyCount})
+                          </button>
+                        )}
+                      </>
                     ) : (
                       <button
                         type="button"

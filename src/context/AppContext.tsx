@@ -32,6 +32,10 @@ interface AppContextValue {
   selectedLeadIdForAi: string | null;
   setSelectedLeadIdForAi: (id: string | null) => void;
   openAiForLead: (leadId: string) => void;
+  autoDispatchLeadIds: string[];
+  autoStartDispatch: boolean;
+  sendLeadsToAutoDispatch: (leadIds: string[], autoStart?: boolean) => void;
+  clearAutoDispatchTrigger: () => void;
 
   // Auth & Database mode
   supabaseConfigured: boolean;
@@ -126,6 +130,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [activePage, setActivePage] = useState<ActivePage>('dashboard');
   const [selectedLeadIdForModal, setSelectedLeadIdForModal] = useState<string | null>(null);
   const [selectedLeadIdForAi, setSelectedLeadIdForAi] = useState<string | null>(null);
+  const [autoDispatchLeadIds, setAutoDispatchLeadIds] = useState<string[]>([]);
+  const [autoStartDispatch, setAutoStartDispatch] = useState(false);
 
   const [supabaseConfigured, setSupabaseConfigured] = useState(() => getSupabaseConfig().configured);
   const [authLoading, setAuthLoading] = useState(true);
@@ -416,6 +422,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setActivePage('ai-outreach');
   }, []);
 
+  const sendLeadsToAutoDispatch = useCallback((leadIds: string[], autoStart = true) => {
+    setSelectedLeadIdForModal(null);
+    setAutoDispatchLeadIds(leadIds);
+    setAutoStartDispatch(autoStart);
+    setActivePage('whatsapp-auto');
+  }, []);
+
+  const clearAutoDispatchTrigger = useCallback(() => {
+    setAutoDispatchLeadIds([]);
+    setAutoStartDispatch(false);
+  }, []);
+
   const value: AppContextValue = {
     activePage,
     setActivePage,
@@ -424,6 +442,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     selectedLeadIdForAi,
     setSelectedLeadIdForAi,
     openAiForLead,
+    autoDispatchLeadIds,
+    autoStartDispatch,
+    sendLeadsToAutoDispatch,
+    clearAutoDispatchTrigger,
     supabaseConfigured,
     authLoading,
     user,
