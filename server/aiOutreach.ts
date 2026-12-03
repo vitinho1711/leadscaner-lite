@@ -118,7 +118,16 @@ function extractJson(raw: string): Record<string, unknown> {
     .replace(/^```\s*/i, '')
     .replace(/```\s*$/i, '')
     .trim();
-  return JSON.parse(cleaned) as Record<string, unknown>;
+  try {
+    return JSON.parse(cleaned) as Record<string, unknown>;
+  } catch {
+    const start = cleaned.indexOf('{');
+    const end = cleaned.lastIndexOf('}');
+    if (start !== -1 && end > start) {
+      return JSON.parse(cleaned.slice(start, end + 1)) as Record<string, unknown>;
+    }
+    throw new Error('IA retornou formato inválido (não JSON).');
+  }
 }
 
 async function callOpenAI(
@@ -160,6 +169,35 @@ async function callOpenAI(
   return { text: content, provider: 'openai', model };
 }
 
+const GEMINI_FALLBACK_MODELS = [
+  'gemini-3-flash-preview',
+  'gemini-3.5-flash-lite',
+  'gemini-flash-lite-latest',
+  'gemma-4-31b-it',
+  'gemma-4-26b-a4b-it',
+  'gemini-3.1-flash-lite-preview',
+  'gemini-3.5-flash',
+  'gemini-3.6-flash',
+  'gemini-3.7-flash',
+  'gemini-3.8-flash',
+];
+
+// Evita repetir modelos que acabaram de retornar 429 (cota diária esgotada) durante um lote de disparos
+const modelCooldownUntil = new Map<string, number>();
+
+function isQuotaOrTransientError(status: number, message = ''): boolean {
+  if ([404, 408, 429, 500, 502, 503, 504].includes(status)) return true;
+  const lower = message.toLowerCase();
+  return (
+    lower.includes('quota') ||
+    lower.includes('rate limit') ||
+    lower.includes('resource_exhausted') ||
+    lower.includes('high demand') ||
+    lower.includes('overloaded') ||
+    lower.includes('unavailable')
+  );
+}
+
 async function callGeminiSingle(
   apiKey: string,
   model: string,
@@ -169,45 +207,69 @@ async function callGeminiSingle(
     model
   )}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      systemInstruction: {
-        parts: [{ text: ALPHA_VORTEX_SYSTEM_PROMPT }],
-      },
-      contents: [
-        {
-          role: 'user',
-          parts: [{ text: userPrompt }],
+  const isGemma = model.toLowerCase().startsWith('gemma');
+  const payload = isGemma
+    ? {
+        contents: [
+          {
+            role: 'user',
+            parts: [{ text: `${ALPHA_VORTEX_SYSTEM_PROMPT}\n\n${userPrompt}` }],
+          },
+        ],
+        generationConfig: {
+          temperature: 0.75,
         },
-      ],
-      generationConfig: {
-        temperature: 0.75,
-        responseMimeType: 'application/json',
-      },
-    }),
-  });
+      }
+    : {
+        systemInstruction: {
+          parts: [{ text: ALPHA_VORTEX_SYSTEM_PROMPT }],
+        },
+        contents: [
+          {
+            role: 'user',
+            parts: [{ text: userPrompt }],
+          },
+        ],
+        generationConfig: {
+          temperature: 0.75,
+          responseMimeType: 'application/json',
+        },
+      };
 
-  const data = (await response.json()) as {
-    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-    error?: { message?: string };
-  };
+  try {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: AbortSignal.timeout(14_000),
+      body: JSON.stringify(payload),
+    });
 
-  if (!response.ok || data.error) {
+    const data = (await response.json()) as {
+      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+      error?: { message?: string };
+    };
+
+    if (!response.ok || data.error) {
+      return {
+        ok: false,
+        status: response.status,
+        errorMessage: data.error?.message || `Gemini API retornou HTTP ${response.status}`,
+      };
+    }
+
+    const content = data.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!content) {
+      return { ok: false, status: 500, errorMessage: 'Gemini retornou resposta vazia.' };
+    }
+
+    return { ok: true, status: response.status, text: content };
+  } catch (err) {
     return {
       ok: false,
-      status: response.status,
-      errorMessage: data.error?.message || `Gemini API retornou HTTP ${response.status}`,
+      status: 504,
+      errorMessage: err instanceof Error ? err.message : 'Tempo limite excedido ao chamar Gemini.',
     };
   }
-
-  const content = data.candidates?.[0]?.content?.parts?.[0]?.text;
-  if (!content) {
-    return { ok: false, status: 500, errorMessage: 'Gemini retornou resposta vazia.' };
-  }
-
-  return { ok: true, status: response.status, text: content };
 }
 
 async function callGemini(
@@ -215,31 +277,44 @@ async function callGemini(
   model: string,
   userPrompt: string
 ): Promise<{ text: string; provider: string; model: string }> {
-  const candidates = Array.from(
-    new Set([
-      model,
-      'gemini-3-flash-preview',
-      'gemini-3.6-flash',
-      'gemini-3.5-flash-lite',
-      'gemini-3.5-flash',
-      'gemini-3.1-flash-lite-preview',
-    ])
-  );
-
+  const candidates = Array.from(new Set([model, ...GEMINI_FALLBACK_MODELS]));
+  const now = Date.now();
   let lastError = 'Falha ao consultar Gemini API.';
+  let lastStatus = 502;
 
   for (const candidate of candidates) {
+    const cooldownUntil = modelCooldownUntil.get(candidate) || 0;
+    if (cooldownUntil > now) {
+      continue;
+    }
+
     const result = await callGeminiSingle(apiKey, candidate, userPrompt);
     if (result.ok && result.text) {
+      modelCooldownUntil.delete(candidate);
       return { text: result.text, provider: 'gemini', model: candidate };
     }
+
     lastError = result.errorMessage || lastError;
-    if (result.status !== 503 && result.status !== 404) {
+    lastStatus = result.status;
+
+    if (result.status === 429) {
+      // Cota esgotada neste modelo: pula automaticamente por 15 minutos
+      modelCooldownUntil.set(candidate, now + 15 * 60 * 1000);
+    } else if (result.status === 404) {
+      modelCooldownUntil.set(candidate, now + 60 * 60 * 1000);
+    } else if (result.status === 503 || result.status === 504) {
+      modelCooldownUntil.set(candidate, now + 2 * 60 * 1000);
+    }
+
+    if (!isQuotaOrTransientError(result.status, result.errorMessage)) {
       break;
     }
   }
 
-  throw new Error(lastError);
+  throw Object.assign(new Error(lastError), {
+    status: lastStatus,
+    isQuotaOrTransient: isQuotaOrTransientError(lastStatus, lastError),
+  });
 }
 
 async function runLlm(userPrompt: string): Promise<{ text: string; provider: string; model: string }> {
@@ -249,25 +324,324 @@ async function runLlm(userPrompt: string): Promise<{ text: string; provider: str
   const openaiModel = process.env.OPENAI_MODEL?.trim() || 'gpt-4o-mini';
   const geminiModel = process.env.GEMINI_MODEL?.trim() || 'gemini-3-flash-preview';
 
-  if (preferred === 'gemini' && geminiKey) {
-    return callGemini(geminiKey, geminiModel, userPrompt);
-  }
-  if (preferred === 'openai' && openaiKey) {
-    return callOpenAI(openaiKey, openaiModel, userPrompt);
-  }
-  if (openaiKey) {
-    return callOpenAI(openaiKey, openaiModel, userPrompt);
-  }
-  if (geminiKey) {
-    return callGemini(geminiKey, geminiModel, userPrompt);
+  if (!openaiKey && !geminiKey) {
+    throw Object.assign(
+      new Error(
+        'Nenhuma chave de API de Inteligência Artificial configurada. Adicione OPENAI_API_KEY ou GEMINI_API_KEY em Configurações.'
+      ),
+      { code: 'MISSING_API_KEY' }
+    );
   }
 
-  throw Object.assign(
-    new Error(
-      'Nenhuma chave de API de Inteligência Artificial configurada. Adicione OPENAI_API_KEY ou GEMINI_API_KEY em Configurações.'
-    ),
-    { code: 'MISSING_API_KEY' }
-  );
+  const order: Array<'gemini' | 'openai'> =
+    preferred === 'openai'
+      ? ['openai', 'gemini']
+      : preferred === 'gemini'
+      ? ['gemini', 'openai']
+      : openaiKey
+      ? ['openai', 'gemini']
+      : ['gemini', 'openai'];
+
+  let lastErr: unknown;
+  for (const prov of order) {
+    if (prov === 'gemini' && geminiKey) {
+      try {
+        return await callGemini(geminiKey, geminiModel, userPrompt);
+      } catch (err) {
+        lastErr = err;
+      }
+    } else if (prov === 'openai' && openaiKey) {
+      try {
+        return await callOpenAI(openaiKey, openaiModel, userPrompt);
+      } catch (err) {
+        lastErr = err;
+      }
+    }
+  }
+
+  throw lastErr instanceof Error ? lastErr : new Error('Falha ao consultar provedor de IA.');
+}
+
+interface SegmentPlaybook {
+  segmento: string;
+  servico: string;
+  dorPrincipal: string;
+  beneficioPratico: string;
+  exemploPrev: string;
+}
+
+function detectSegmentPlaybook(lead: LeadPayload): SegmentPlaybook {
+  const raw = `${lead.niche || ''} ${lead.category || ''} ${lead.company_name || ''}`.toLowerCase();
+
+  if (
+    /(restaurante|lanchonete|pizzaria|hamburgueria|bar|cafe|cafeteria|padaria|acai|açaí|sushi|churrasc|doceria|marmita|confeitaria|sorveteria)/.test(
+      raw
+    )
+  ) {
+    return {
+      segmento: 'Restaurantes e Alimentação',
+      servico: 'Cardápio digital + Site institucional',
+      dorPrincipal: 'clientes pesquisando no Google sem encontrar um cardápio direto para ver os itens e pedir sem depender de aplicativos com comissão',
+      beneficioPratico: 'organizar o cardápio online com botão direto para o WhatsApp e facilitar pedidos recorrentes',
+      exemploPrev: 'uma prévia gratuita de como ficaria o cardápio digital e a página da empresa no celular',
+    };
+  }
+
+  if (/(imobili|corretor|imoveis|imóveis|construtora|incorporadora|loteamento)/.test(raw)) {
+    return {
+      segmento: 'Imobiliárias e Corretores',
+      servico: 'Site imobiliário + Captação automatizada',
+      dorPrincipal: 'clientes buscando imóveis na região sem encontrar um catálogo organizado para filtrar opções antes de chamar no WhatsApp',
+      beneficioPratico: 'apresentar os imóveis de forma profissional no Google e receber contatos já qualificados no WhatsApp',
+      exemploPrev: 'uma prévia gratuita de um site imobiliário moderno com a marca da empresa',
+    };
+  }
+
+  if (
+    /(clinica|clínica|odont|dentista|medic|médic|estetic|estétic|fisioterap|psicolog|veterinar|pet|laborat|oftalmo|dermato|nutric|consultorio|consultório|salao|salão|barbearia)/.test(
+      raw
+    )
+  ) {
+    return {
+      segmento: 'Clínicas, Saúde e Estética',
+      servico: 'Site institucional / Landing page + Agendamento',
+      dorPrincipal: 'pacientes pesquisando no Google Maps e ficando sem uma página própria com especialidades, diferenciais e agendamento rápido',
+      beneficioPratico: 'passar mais credibilidade logo na pesquisa do Google e facilitar o agendamento direto pelo WhatsApp',
+      exemploPrev: 'uma prévia gratuita de uma página profissional com especialidades e botão de agendamento',
+    };
+  }
+
+  if (
+    /(loja|comercio|comércio|boutique|moda|calcado|calçado|otica|ótica|papelaria|supermercado|mercado|farmacia|farmácia|autope|moveis|móveis|eletronic|eletrônic|joalheria|perfumaria|materiais)/.test(
+      raw
+    )
+  ) {
+    return {
+      segmento: 'Lojas e Comércios Locais',
+      servico: 'Site comercial + Catálogo digital',
+      dorPrincipal: 'clientes encontrando a loja no mapa mas sem uma vitrine online para conferir produtos e pedir orçamento rápido',
+      beneficioPratico: 'mostrar os produtos de forma organizada 24h no Google e direcionar orçamentos direto para o WhatsApp',
+      exemploPrev: 'uma prévia gratuita de como ficaria a vitrine/catálogo digital da loja',
+    };
+  }
+
+  return {
+    segmento: lead.niche || lead.category || 'Prestadores de Serviços e Negócios Locais',
+    servico: 'Site institucional / Landing page de captação',
+    dorPrincipal: 'clientes pesquisando o serviço no Google e não encontrando um site próprio para conhecer o trabalho e pedir orçamento na hora',
+    beneficioPratico: 'transformar buscas locais no Google em contatos qualificados chegando direto no WhatsApp',
+    exemploPrev: 'uma prévia gratuita de como ficaria uma página profissional pensada para a empresa',
+  };
+}
+
+function hashLeadSeed(text: string): number {
+  let h = 0;
+  for (let i = 0; i < text.length; i++) {
+    h = (h * 31 + text.charCodeAt(i)) >>> 0;
+  }
+  return h;
+}
+
+function buildLocalFallbackOutreach(lead: LeadPayload, reason: string) {
+  const pb = detectSegmentPlaybook(lead);
+  const nome = lead.company_name.trim();
+  const saudacao = lead.contact_name?.trim()
+    ? `Olá, ${lead.contact_name.trim()}! Tudo bem?`
+    : 'Olá, tudo bem?';
+  const local = lead.city ? ` em ${lead.city}` : '';
+  const ratingText =
+    lead.google_rating != null && (lead.google_reviews_count ?? 0) > 0
+      ? ` Vi que a ${nome} tem ${lead.google_rating} estrelas (${lead.google_reviews_count} avaliações) no Google`
+      : ` Encontrei a ${nome}${local} pesquisando no Google`;
+  const siteFact = !lead.has_website
+    ? ' e notei que vocês ainda não têm um site próprio cadastrado por lá.'
+    : ' e gostei bastante da presença de vocês na região.';
+
+  const seed = hashLeadSeed(`${nome}|${lead.city || ''}|${lead.phone || ''}`);
+  const intros = [
+    `${saudacao}${ratingText}${siteFact}`,
+    `${saudacao} Estava pesquisando empresas do segmento${local}, encontrei a ${nome}${siteFact}`,
+    `${saudacao} Vi a ${nome}${local} no Google${siteFact}`,
+  ];
+  const intro = intros[seed % intros.length];
+
+  const msgCuriosidade = `${intro} Hoje quem busca vocês no Google consegue ver os serviços e chamar direto, ou o atendimento acaba concentrado só no WhatsApp? Se fizer sentido, posso montar ${pb.exemploPrev} sem compromisso só para você ver na prática.`;
+  const msgDiagnostico = `${saudacao}${ratingText}${siteFact} Como vocês estão captando novos clientes pela internet hoje — mais por indicação ou pelas buscas no Google? Pergunto porque trabalhamos com ${pb.servico.toLowerCase()} voltado para ${pb.segmento.toLowerCase()}.`;
+  const msgOportunidade = `${saudacao} Pesquisei a ${nome}${local} no Google${siteFact} Como já existe procura na região, ter uma estrutura focada em ${pb.servico.toLowerCase()} ajuda a ${pb.beneficioPratico}. Posso te mostrar ${pb.exemploPrev}?`;
+  const msgBeneficio = `${saudacao}${ratingText}${siteFact} Na ALPHA VORTEX ajudamos negócios de ${pb.segmento.toLowerCase()} a ${pb.beneficioPratico}. Se quiser dar uma olhada sem compromisso, monto ${pb.exemploPrev} — o que acha?`;
+  const msgConsultiva = `${saudacao} Tudo certo por aí na ${nome}? Vi o perfil de vocês no Google${local}${siteFact} Você já chegou a pensar em estruturar ${pb.servico.toLowerCase()} para facilitar o contato dos clientes, ou isso não está nos planos agora?`;
+
+  const keysOrder: AlphaApproachKey[] = [
+    'curiosidade',
+    'diagnostico',
+    'oportunidade',
+    'beneficio',
+    'consultiva',
+  ];
+  const textos: Record<AlphaApproachKey, string> = {
+    curiosidade: stripUrlsFromOpening(msgCuriosidade),
+    diagnostico: stripUrlsFromOpening(msgDiagnostico),
+    oportunidade: stripUrlsFromOpening(msgOportunidade),
+    beneficio: stripUrlsFromOpening(msgBeneficio),
+    consultiva: stripUrlsFromOpening(msgConsultiva),
+  };
+
+  const abordagens = keysOrder.map((key, idx) => {
+    const mensagem = textos[key];
+    const bonus = idx === seed % keysOrder.length ? 3 : 0;
+    const pontuacao = {
+      personalizacao: 17 + (lead.city ? 1 : 0) + (lead.google_rating ? 1 : 0),
+      relevancia: 18,
+      naturalidade: 13 + (bonus ? 1 : 0),
+      curiosidade: 13,
+      clareza: 9,
+      potencial_resposta: 8 + (bonus ? 1 : 0),
+      cta: 9,
+      total: 0,
+    };
+    pontuacao.total =
+      pontuacao.personalizacao +
+      pontuacao.relevancia +
+      pontuacao.naturalidade +
+      pontuacao.curiosidade +
+      pontuacao.clareza +
+      pontuacao.potencial_resposta +
+      pontuacao.cta;
+    return {
+      key,
+      titulo: DEFAULT_TITLES[key],
+      mensagem,
+      palavras: countWords(mensagem),
+      revisada: false,
+      pontuacao,
+    };
+  });
+
+  const bestKey = keysOrder[seed % 3]; // Alterna entre curiosidade, diagnostico e oportunidade para evitar repetição em lotes
+  const follow_ups = {
+    primeiro: `${saudacao} Passando só para saber se você chegou a ver minha mensagem sobre a presença digital da ${nome}. Faz sentido conversarmos rapidinho essa semana?`,
+    segundo: `Oi! Lembrei da ${nome} porque empresas de ${pb.segmento.toLowerCase()}${local} costumam converter bem mais contatos quando o cliente encontra ${pb.servico.toLowerCase()} direto no Google. Vocês já estão usando algo parecido hoje?`,
+    terceiro: `Olá! Sem querer tomar seu tempo: se você topasse, eu preparo ${pb.exemploPrev} para a ${nome} sem custo nem compromisso, só para você visualizar se faz sentido para o negócio. Posso montar?`,
+    ultimo: `Olá! Como não tive retorno, imagino que o momento esteja corrido por aí na ${nome}. Vou encerrar por aqui para não incomodar, mas se um dia quiser ver uma prévia de ${pb.servico.toLowerCase()}, é só me chamar. Sucesso!`,
+  };
+
+  const oportunidade = !lead.has_website
+    ? `A ${nome} está listada no Google${local} sem site oficial cadastrado — oportunidade clara para ${pb.servico.toLowerCase()} voltado a ${pb.beneficioPratico}.`
+    : `Oportunidade de fortalecer a conversão digital da ${nome}${local} com ${pb.servico.toLowerCase()}.`;
+
+  return {
+    empresa: nome,
+    segmento: pb.segmento,
+    analise: `Fatos observados: ${nome}${local}${lead.google_rating != null ? ` (${lead.google_rating}★ / ${lead.google_reviews_count ?? 0} avaliações)` : ''}, ${lead.has_website ? 'possui site cadastrado' : 'sem site cadastrado no perfil'}. Hipótese comercial: ${pb.dorPrincipal}. (Gerado pelo motor local ALPHA VORTEX porque a cota gratuita da IA externa atingiu o limite: ${reason.slice(0, 120)})`,
+    oportunidade_identificada: oportunidade,
+    servico_recomendado: pb.servico,
+    tecnica_escolhida: 'Curiosidade estratégica + Prévia gratuita personalizada',
+    melhor_abordagem_key: bestKey,
+    melhor_abordagem_justificativa: `Usa fatos reais observados da ${nome}${local} com pergunta leve de microcompromisso e oferta de prévia gratuita sem pressão.`,
+    proximo_passo: 'Aguardar resposta sobre como atendem/captam hoje e enviar a prévia visual gratuita se demonstrarem interesse.',
+    abordagens,
+    follow_ups,
+    opportunity_summary: oportunidade,
+    provider: 'alpha-vortex-local',
+    model: 'playbook-sem-cota',
+    messages: {
+      curiosidade: textos.curiosidade,
+      problema_oportunidade: textos.oportunidade,
+      consultiva: textos.consultiva,
+      follow_up_1: follow_ups.primeiro,
+      follow_up_2: follow_ups.segundo,
+    },
+  };
+}
+
+function buildLocalFallbackFollowUp(
+  lead: LeadPayload,
+  stage: 'primeiro' | 'segundo' | 'terceiro' | 'ultimo'
+) {
+  const full = buildLocalFallbackOutreach(lead, 'cota gratuita da IA atingida');
+  return {
+    opportunity_summary: full.oportunidade_identificada,
+    provider: 'alpha-vortex-local',
+    model: 'playbook-sem-cota',
+    message: full.follow_ups[stage],
+  };
+}
+
+function buildLocalFallbackReply(lead: LeadPayload, clientReply: string) {
+  const pb = detectSegmentPlaybook(lead);
+  const nome = lead.company_name.trim();
+  const r = clientReply.toLowerCase();
+
+  if (/(nao quero|não quero|pare|parar|remover|sair|bloquear|nao mande|não mande|sem interesse)/.test(r)) {
+    const isOptOut = /(pare|parar|remover|nao mande|não mande|bloquear)/.test(r);
+    return {
+      classificacao: isOptOut ? 'Solicitação para não receber mensagens' : 'Sem interesse',
+      deve_encerrar_contato: true,
+      etapa_sugerida: 'perdido',
+      estrategia: 'Respeitar imediatamente a decisão do cliente e encerrar de forma profissional sem insistir.',
+      resposta_sugerida: `Perfeito, agradeço o retorno! Não vou mais enviar mensagens por aqui. Desejo muito sucesso para a ${nome}!`,
+      oferta_previa_gratuita: null,
+      proximo_passo: 'Marcar lead como perdido e não realizar novos disparos.',
+      provider: 'alpha-vortex-local',
+      model: 'playbook-sem-cota',
+    };
+  }
+
+  if (/(preco|preço|valor|quanto custa|orçamento|orcamento|caro|dinheiro|investimento)/.test(r)) {
+    return {
+      classificacao: 'Objeção de preço',
+      deve_encerrar_contato: false,
+      etapa_sugerida: 'negociacao',
+      estrategia: 'Contextualizar que o investimento varia conforme o escopo e reduzir o risco oferecendo uma prévia gratuita antes de falar em fechamento.',
+      resposta_sugerida: `O valor varia bastante conforme o que a ${nome} realmente precisa — não gosto de passar um número solto sem entender o objetivo de vocês. Hoje a prioridade seria mais atrair novos clientes pelo Google ou organizar melhor os pedidos/atendimentos?`,
+      oferta_previa_gratuita: `Se preferir, eu posso montar ${pb.exemploPrev} sem custo nenhum para você visualizar a qualidade antes de falarmos de valores. Faz sentido?`,
+      proximo_passo: 'Entender a prioridade do cliente e liberar a prévia gratuita.',
+      provider: 'alpha-vortex-local',
+      model: 'playbook-sem-cota',
+    };
+  }
+
+  if (/(ja tenho|já tenho|ja temos|já temos|tenho site|tenho agencia|tenho agência|sobrinho|fazendo)/.test(r)) {
+    return {
+      classificacao: 'Já possui solução',
+      deve_encerrar_contato: false,
+      etapa_sugerida: 'respondeu',
+      estrategia: 'Valorizar a estrutura atual sem criticar e abrir curiosidade sobre conversão e geração de contatos.',
+      resposta_sugerida: `Que ótimo que vocês já têm isso estruturado na ${nome}! Hoje essa estrutura atual já está trazendo contatos novos direto no WhatsApp toda semana, ou fica mais como cartão de visitas?`,
+      oferta_previa_gratuita: `Se quiser, posso te enviar sem compromisso uma ideia rápida de otimização visual focada em conversão para comparar com o modelo atual.`,
+      proximo_passo: 'Identificar se há gargalo de conversão ou oportunidade de melhoria.',
+      provider: 'alpha-vortex-local',
+      model: 'playbook-sem-cota',
+    };
+  }
+
+  if (/(agora nao|agora não|sem tempo|corrido|depois|outra hora|semana que vem|mes que vem|mês que vem)/.test(r)) {
+    return {
+      classificacao: 'Ocupado',
+      deve_encerrar_contato: false,
+      etapa_sugerida: 'respondeu',
+      estrategia: 'Respeitar a rotina corrida e propor um microcompromisso de baixíssimo esforço.',
+      resposta_sugerida: `Imagino a correria aí na ${nome}, tranquilo! Para não tomar seu tempo agora, prefere que eu te retorne em alguns dias ou que eu já deixe pronta ${pb.exemploPrev} para você olhar só quando tiver 1 minuto livre?`,
+      oferta_previa_gratuita: `Posso deixar ${pb.exemploPrev} pronta e te enviar aqui mesmo no WhatsApp para você ver no seu tempo, sem precisar de reunião agora.`,
+      proximo_passo: 'Agendar follow-up na data combinada ou enviar a prévia assíncrona.',
+      provider: 'alpha-vortex-local',
+      model: 'playbook-sem-cota',
+    };
+  }
+
+  return {
+    classificacao: /(sim|quero|pode|manda|envia|mostra|como funciona|interess|legal|top)/.test(r)
+      ? 'Interessado'
+      : 'Curioso',
+    deve_encerrar_contato: false,
+    etapa_sugerida: 'interessado',
+    estrategia: 'Aprofundar a conversa com 1 pergunta consultiva e oferecer a prévia gratuita personalizada como demonstração de valor.',
+    resposta_sugerida: `Show! A ideia para a ${nome} é criar ${pb.servico.toLowerCase()} pensado para ${pb.beneficioPratico}. Antes de eu montar uma ideia bem alinhada, qual serviço ou produto de vocês você mais gostaria de destacar hoje?`,
+    oferta_previa_gratuita: `Com isso eu já monto ${pb.exemploPrev} sem compromisso e te mando aqui no WhatsApp para você avaliar. Pode ser?`,
+    proximo_passo: 'Coletar foco principal da empresa e entregar a prévia gratuita.',
+    provider: 'alpha-vortex-local',
+    model: 'playbook-sem-cota',
+  };
 }
 
 function clampScore(val: unknown, max: number, fallback: number): number {
@@ -360,8 +734,17 @@ Retorne EXATAMENTE este JSON (sem markdown):
   }
 }`;
 
-  const raw = await runLlm(prompt);
-  const parsed = extractJson(raw.text);
+  let raw: { text: string; provider: string; model: string };
+  let parsed: Record<string, unknown>;
+  try {
+    raw = await runLlm(prompt);
+    parsed = extractJson(raw.text);
+  } catch (err) {
+    const e = err as Error & { code?: string };
+    if (e.code === 'MISSING_API_KEY') throw err;
+    console.warn(`[AI Outreach] Fallback local ativado (${e.message?.slice(0, 140)})`);
+    return buildLocalFallbackOutreach(lead, e.message || 'cota da IA indisponível');
+  }
 
   const rawApproaches = Array.isArray(parsed.abordagens)
     ? (parsed.abordagens as Array<Record<string, unknown>>)
@@ -482,15 +865,22 @@ Retorne exatamente este JSON:
   "message": "Mensagem de follow-up curta, humana e pronta para enviar no WhatsApp."
 }`;
 
-  const raw = await runLlm(prompt);
-  const parsed = extractJson(raw.text);
+  try {
+    const raw = await runLlm(prompt);
+    const parsed = extractJson(raw.text);
 
-  return {
-    opportunity_summary: String(parsed.opportunity_summary || '').trim(),
-    provider: raw.provider,
-    model: raw.model,
-    message: String(parsed.message || '').trim(),
-  };
+    return {
+      opportunity_summary: String(parsed.opportunity_summary || '').trim(),
+      provider: raw.provider,
+      model: raw.model,
+      message: String(parsed.message || '').trim(),
+    };
+  } catch (err) {
+    const e = err as Error & { code?: string };
+    if (e.code === 'MISSING_API_KEY') throw err;
+    console.warn(`[AI FollowUp] Fallback local ativado (${e.message?.slice(0, 140)})`);
+    return buildLocalFallbackFollowUp(lead, stage);
+  }
 }
 
 export async function analyzeReplyAndSuggestResponse(
@@ -527,20 +917,27 @@ Retorne EXATAMENTE este JSON:
   "proximo_passo": "Qual microcompromisso buscar na sequência."
 }`;
 
-  const raw = await runLlm(prompt);
-  const parsed = extractJson(raw.text);
+  try {
+    const raw = await runLlm(prompt);
+    const parsed = extractJson(raw.text);
 
-  return {
-    classificacao: String(parsed.classificacao || 'Neutro'),
-    deve_encerrar_contato: Boolean(parsed.deve_encerrar_contato),
-    etapa_sugerida: String(parsed.etapa_sugerida || 'respondeu'),
-    estrategia: String(parsed.estrategia || '').trim(),
-    resposta_sugerida: String(parsed.resposta_sugerida || '').trim(),
-    oferta_previa_gratuita: parsed.oferta_previa_gratuita
-      ? String(parsed.oferta_previa_gratuita).trim()
-      : null,
-    proximo_passo: String(parsed.proximo_passo || '').trim(),
-    provider: raw.provider,
-    model: raw.model,
-  };
+    return {
+      classificacao: String(parsed.classificacao || 'Neutro'),
+      deve_encerrar_contato: Boolean(parsed.deve_encerrar_contato),
+      etapa_sugerida: String(parsed.etapa_sugerida || 'respondeu'),
+      estrategia: String(parsed.estrategia || '').trim(),
+      resposta_sugerida: String(parsed.resposta_sugerida || '').trim(),
+      oferta_previa_gratuita: parsed.oferta_previa_gratuita
+        ? String(parsed.oferta_previa_gratuita).trim()
+        : null,
+      proximo_passo: String(parsed.proximo_passo || '').trim(),
+      provider: raw.provider,
+      model: raw.model,
+    };
+  } catch (err) {
+    const e = err as Error & { code?: string };
+    if (e.code === 'MISSING_API_KEY') throw err;
+    console.warn(`[AI Reply] Fallback local ativado (${e.message?.slice(0, 140)})`);
+    return buildLocalFallbackReply(lead, clientReply);
+  }
 }
