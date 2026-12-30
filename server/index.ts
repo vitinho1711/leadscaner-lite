@@ -12,7 +12,6 @@ import { searchGooglePlaces } from './googlePlaces.ts';
 import { lookupInstagramBusinessProfile } from './instagramApi.ts';
 import { sendWhatsAppCloudMessage } from './whatsappApi.ts';
 import {
-  buildTestTrainingLead,
   getAlphaCloserStatus,
   loadAlphaCloserConfig,
   recordTestOpeningOutbound,
@@ -308,12 +307,7 @@ app.post('/api/whatsapp/closer/test-start', async (_req, res) => {
       await updateAlphaCloserConfig({ enabled: true });
     }
 
-    const testLead = await buildTestTrainingLead();
-    const opening = await generateFullOutreach(testLead, [], `Assinar como ${cfg.sellerName || 'Vitor'} da Alpha Vortex`);
-    const best =
-      opening.abordagens.find((a) => a.key === opening.melhor_abordagem_key) ||
-      opening.abordagens[0];
-    const message = best?.mensagem || opening.messages.curiosidade;
+    const message = 'Oi, tudo bem?';
 
     await sendWhatsAppQrMessage(cfg.testPhone, message);
     recordTestOpeningOutbound(message);

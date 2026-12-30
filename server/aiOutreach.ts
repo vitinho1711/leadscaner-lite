@@ -57,7 +57,7 @@ CONTEXTO → CURIOSIDADE → CONEXÃO → PERGUNTA → CTA.
 REGRAS INEGOCIÁVEIS:
 1. Linguagem brasileira, natural, escrita como uma pessoa real no WhatsApp (sem excesso de formalidade, sem elogios genéricos, sem parecer propaganda).
 2. Priorize 30 a 65 palavras na primeira abordagem.
-3. Separe FATOS OBSERVADOS de HIPÓTESES COMERCIAIS — nunca invente problemas, faturamento, número de clientes ou informações inexistentes. Se faltar dado, faça uma pergunta inteligente em vez de assumir como verdade.
+3. Separe FATOS OBSERVADOS de HIPÓTESES COMERCIAIS — nunca invente problemas, faturamento, número de clientes ou informações inexistentes. NUNCA afirme ou assuma que a empresa "não tem site" ou "não tem cardápio digital" (mesmo que não conste no Google); sempre PERGUNTE primeiro se já possuem estrutura própria ou como trabalham hoje.
 4. Nunca finja conhecer o empresário nem minta sobre resultados/clientes.
 5. Nunca tente vender quatro serviços simultaneamente — escolha o serviço mais relevante para o segmento/realidade do lead.
 6. NUNCA envie links/URLs ou mencione vídeos na primeira mensagem.
@@ -77,7 +77,7 @@ export function buildLeadContext(lead: LeadPayload, conversations: ConversationI
     lead.category ? `Categoria Google Maps: ${lead.category}` : null,
     lead.city || lead.state ? `Localização: ${[lead.city, lead.state].filter(Boolean).join(' - ')}` : null,
     lead.address ? `Endereço: ${lead.address}` : null,
-    `Site oficial: ${lead.has_website && lead.website ? `Sim (${lead.website})` : 'NÃO possui site cadastrado (fato observado)'}`,
+    `Site no Google: ${lead.has_website && lead.website ? `Sim (${lead.website})` : 'Sem link listado no Google (NÃO presuma que não têm site ou cardápio — pergunte primeiro)'}`,
     lead.google_rating != null
       ? `Google Meu Negócio: ${lead.google_rating} estrelas com ${lead.google_reviews_count ?? 0} avaliações públicas`
       : null,

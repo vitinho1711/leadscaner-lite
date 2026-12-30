@@ -201,6 +201,12 @@ export const WhatsAppAutoPage: React.FC = () => {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [delaySeconds, setDelaySeconds] = useState(30);
   const [customInstruction, setCustomInstruction] = useState('');
+  const [shortGreetingFirst, setShortGreetingFirst] = useState(true);
+  const shortGreetingFirstRef = useRef(true);
+  const toggleShortGreetingFirst = (checked: boolean) => {
+    setShortGreetingFirst(checked);
+    shortGreetingFirstRef.current = checked;
+  };
   const [messageTemplate, setMessageTemplate] = useState<string>(() => getSavedMessageTemplate());
   const messageTemplateRef = useRef(messageTemplate);
   const updateMessageTemplate = (next: string) => {
@@ -310,6 +316,33 @@ export const WhatsAppAutoPage: React.FC = () => {
   };
 
   const generateForLead = async (lead: Lead): Promise<QueueEntry | null> => {
+    // Modo abertura curta: manda apenas um cumprimento natural antes da IA assumir quando responderem
+    if (shortGreetingFirstRef.current) {
+      const greetings = [
+        'Oi, tudo bem?',
+        'Olá, tudo bem?',
+        'Opa, tudo bem?',
+        'Oi! Tudo certo?',
+        'Olá, tudo certo por aí?',
+      ];
+      let hash = 0;
+      const seed = `${lead.id}|${lead.company_name}`;
+      for (let i = 0; i < seed.length; i += 1) {
+        hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
+      }
+      const greeting = greetings[hash % greetings.length];
+      const entry: QueueEntry = {
+        leadId: lead.id,
+        selectedMessage: greeting,
+        score: 95,
+        technique: 'Abertura humana curta ("Oi, tudo bem?") → Funil X1 ao responder',
+        recommendedService: lead.niche || 'Atendimento ALPHA CLOSER PRO',
+        status: 'ready',
+      };
+      setQueueMap((prev) => ({ ...prev, [lead.id]: entry }));
+      return entry;
+    }
+
     setQueueMap((prev) => ({
       ...prev,
       [lead.id]: {
@@ -1058,6 +1091,26 @@ export const WhatsAppAutoPage: React.FC = () => {
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-12 gap-3 pt-2 border-t border-[#262A30] items-end">
+              {/* Modo 1ª mensagem curta: somente "Oi, tudo bem?" */}
+              <div className="md:col-span-12">
+                <label className="flex items-start gap-2.5 rounded-lg border border-[#4BA36E]/35 bg-[#4BA36E]/8 px-3.5 py-2.5 text-xs text-[#9299A3] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={shortGreetingFirst}
+                    onChange={(e) => toggleShortGreetingFirst(e.target.checked)}
+                    className="mt-0.5 rounded border-[#343A43] accent-[#4BA36E]"
+                  />
+                  <span>
+                    <strong className="text-[#F5F5F5]">
+                      1ª mensagem curta (&quot;Oi, tudo bem?&quot;) antes da abordagem
+                    </strong>{' '}
+                    — envia apenas um cumprimento natural primeiro; quando o lead responder, o{' '}
+                    <strong className="text-[#7FD4A0]">ALPHA CLOSER PRO</strong> inicia o Funil X1
+                    perguntando como trabalham hoje (sem assumir que não têm site/cardápio).
+                  </span>
+                </label>
+              </div>
+
               {/* Estilo / Modelo de Mensagem do Usuário */}
               <div className="md:col-span-12 rounded-lg border border-[#262A30] bg-[#090A0C]/80 p-3.5 space-y-2.5">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
