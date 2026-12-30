@@ -901,6 +901,12 @@ export const WhatsAppAutoPage: React.FC = () => {
                       ? `Número ativo: ${qrState.phoneNumber || 'conectado'}. O disparo automático em lote já está liberado abaixo.`
                       : 'Clique em "Gerar QR Code", abra o WhatsApp no celular → Aparelhos conectados → Conectar aparelho e aponte a câmera.'}
                   </p>
+                  {!qrState.persistentCloudSession && qrState.persistentCloudReason && (
+                    <p className="text-[11px] text-[#E5C996] bg-[#C5A46D]/10 border border-[#C5A46D]/30 rounded-md px-2.5 py-1.5 mt-2">
+                      <strong>Por que está em Sessão temporária:</strong>{' '}
+                      {qrState.persistentCloudReason}
+                    </p>
+                  )}
                   {qrState.lastError && (
                     <p className="text-xs text-[#DF9494] mt-1.5">{qrState.lastError}</p>
                   )}

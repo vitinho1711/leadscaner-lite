@@ -240,6 +240,12 @@ export interface AlphaCloserConfig {
   authorizedPricing: string;
   onlyApproachedLeads: boolean;
   autoUpdateCrmStage: boolean;
+  testPhone: string;
+  testCompanyName: string;
+  testNiche: string;
+  testCity: string;
+  testModeOnly: boolean;
+  trainingNotes: string;
 }
 
 export interface CloserActivityLog {

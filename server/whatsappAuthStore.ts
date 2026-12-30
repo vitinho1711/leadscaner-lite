@@ -13,18 +13,89 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
 const SESSION_DIR = path.resolve(process.cwd(), 'server', 'wa-session');
 const DEFAULT_SESSION_ID = 'default';
+const PROTECTED_CONFIG_KEY = 'alpha_closer_config';
+
+let lastPersistenceReason: string | null = null;
+let verifiedCloudWrite = false;
+
+function getSupabaseEnv(): { url: string; serviceKey: string } {
+  const url = process.env.VITE_SUPABASE_URL?.trim() || process.env.SUPABASE_URL?.trim() || '';
+  const serviceKey =
+    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ||
+    process.env.SUPABASE_SECRET_KEY?.trim() ||
+    process.env.SUPABASE_SERVICE_KEY?.trim() ||
+    '';
+  return { url, serviceKey };
+}
 
 function getAdminSupabase(): SupabaseClient | null {
-  const url = process.env.VITE_SUPABASE_URL?.trim() || process.env.SUPABASE_URL?.trim() || '';
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() || '';
-  if (!url || !serviceKey) return null;
+  const { url, serviceKey } = getSupabaseEnv();
+  if (!url) {
+    lastPersistenceReason = 'VITE_SUPABASE_URL não configurada no servidor.';
+    return null;
+  }
+  if (!serviceKey) {
+    lastPersistenceReason =
+      'Falta adicionar SUPABASE_SERVICE_ROLE_KEY (chave Secret sb_secret_... ou service_role) nas variáveis do Render.';
+    return null;
+  }
+  if (serviceKey.startsWith('sb_publishable_')) {
+    lastPersistenceReason =
+      'A chave em SUPABASE_SERVICE_ROLE_KEY começa com sb_publishable_ (pública). Troque no Render pela chave Secret (sb_secret_... ou service_role eyJ...).';
+    return null;
+  }
   return createClient(url, serviceKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 }
 
 export function isCloudSessionPersistenceEnabled(): boolean {
-  return Boolean(getAdminSupabase());
+  return verifiedCloudWrite || Boolean(getAdminSupabase());
+}
+
+export function getCloudPersistenceReason(): string | null {
+  if (verifiedCloudWrite) return null;
+  const sb = getAdminSupabase();
+  if (!sb) return lastPersistenceReason;
+  return lastPersistenceReason;
+}
+
+export async function probeCloudSessionPersistence(): Promise<{
+  enabled: boolean;
+  reason: string | null;
+}> {
+  const sb = getAdminSupabase();
+  if (!sb) {
+    verifiedCloudWrite = false;
+    return { enabled: false, reason: lastPersistenceReason };
+  }
+
+  try {
+    const { error } = await sb.from('whatsapp_sessions').upsert(
+      {
+        session_id: DEFAULT_SESSION_ID,
+        key: '_healthcheck',
+        value: 'ok',
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'session_id,key' }
+    );
+
+    if (error) {
+      verifiedCloudWrite = false;
+      lastPersistenceReason = `Supabase recusou gravação em whatsapp_sessions (${error.message}). Confira se a chave no Render é a Secret/service_role e se o SQL 002_whatsapp_sessions.sql foi executado.`;
+      return { enabled: false, reason: lastPersistenceReason };
+    }
+
+    verifiedCloudWrite = true;
+    lastPersistenceReason = null;
+    return { enabled: true, reason: null };
+  } catch (err) {
+    verifiedCloudWrite = false;
+    lastPersistenceReason =
+      err instanceof Error ? err.message : 'Falha de conexão com Supabase ao testar sessão.';
+    return { enabled: false, reason: lastPersistenceReason };
+  }
 }
 
 export async function hasPersistedWhatsAppSession(): Promise<boolean> {
@@ -37,7 +108,11 @@ export async function hasPersistedWhatsAppSession(): Promise<boolean> {
         .eq('session_id', DEFAULT_SESSION_ID)
         .eq('key', 'creds')
         .maybeSingle();
-      if (!error && data) return true;
+      if (!error && data) {
+        verifiedCloudWrite = true;
+        lastPersistenceReason = null;
+        return true;
+      }
     } catch {
       // fallback to disk check
     }
@@ -49,14 +124,22 @@ export async function clearPersistedWhatsAppSession(): Promise<void> {
   const sb = getAdminSupabase();
   if (sb) {
     try {
-      await sb.from('whatsapp_sessions').delete().eq('session_id', DEFAULT_SESSION_ID);
+      // Preserva a configuração do ALPHA CLOSER PRO (preços autorizados e número teste)
+      await sb
+        .from('whatsapp_sessions')
+        .delete()
+        .eq('session_id', DEFAULT_SESSION_ID)
+        .neq('key', PROTECTED_CONFIG_KEY);
     } catch {
       // ignore cleanup error
     }
   }
   try {
     if (fs.existsSync(SESSION_DIR)) {
-      fs.rmSync(SESSION_DIR, { recursive: true, force: true });
+      for (const entry of fs.readdirSync(SESSION_DIR)) {
+        if (entry === 'alpha-closer-config.json') continue;
+        fs.rmSync(path.join(SESSION_DIR, entry), { recursive: true, force: true });
+      }
     }
   } catch {
     // ignore cleanup error
@@ -71,14 +154,8 @@ export async function createPersistentAuthState(): Promise<{
   const sb = getAdminSupabase();
 
   if (sb) {
-    // Testa se a tabela public.whatsapp_sessions existe antes de usar
-    const probe = await sb
-      .from('whatsapp_sessions')
-      .select('key')
-      .eq('session_id', DEFAULT_SESSION_ID)
-      .limit(1);
-
-    if (!probe.error) {
+    const probe = await probeCloudSessionPersistence();
+    if (probe.enabled) {
       const readData = async (key: string): Promise<unknown | null> => {
         const { data, error } = await sb
           .from('whatsapp_sessions')
@@ -96,7 +173,7 @@ export async function createPersistentAuthState(): Promise<{
 
       const writeData = async (key: string, value: unknown): Promise<void> => {
         const serialized = JSON.stringify(value, BufferJSON.replacer);
-        await sb.from('whatsapp_sessions').upsert(
+        const { error } = await sb.from('whatsapp_sessions').upsert(
           {
             session_id: DEFAULT_SESSION_ID,
             key,
@@ -105,6 +182,9 @@ export async function createPersistentAuthState(): Promise<{
           },
           { onConflict: 'session_id,key' }
         );
+        if (error) {
+          console.error(`[WhatsApp AuthStore] Erro ao gravar "${key}" no Supabase:`, error.message);
+        }
       };
 
       const removeData = async (key: string): Promise<void> => {

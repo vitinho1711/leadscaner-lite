@@ -12,8 +12,11 @@ import { searchGooglePlaces } from './googlePlaces.ts';
 import { lookupInstagramBusinessProfile } from './instagramApi.ts';
 import { sendWhatsAppCloudMessage } from './whatsappApi.ts';
 import {
+  buildTestTrainingLead,
   getAlphaCloserStatus,
   loadAlphaCloserConfig,
+  recordTestOpeningOutbound,
+  resetTestTrainingSession,
   syncLeadsForCloser,
   updateAlphaCloserConfig,
 } from './whatsappCloserAgent.ts';
@@ -226,6 +229,7 @@ app.post('/api/ai/reply-assistant', async (req, res) => {
       authorizedPricing:
         authorizedPricing !== undefined ? authorizedPricing : savedCfg.authorizedPricing,
       sellerName: sellerName?.trim() || savedCfg.sellerName || 'Vitor',
+      trainingNotes: savedCfg.trainingNotes,
     });
     res.json(result);
   } catch (error) {
@@ -244,7 +248,7 @@ app.post('/api/ai/reply-assistant', async (req, res) => {
   }
 });
 
-// ALPHA CLOSER PRO — Agente Automático WhatsApp (status, configuração e sincronização de leads)
+// ALPHA CLOSER PRO — Agente Automático WhatsApp (status, configuração, treino e sincronização)
 app.get('/api/whatsapp/closer/status', async (_req, res) => {
   try {
     const status = await getAlphaCloserStatus();
@@ -264,6 +268,12 @@ app.post('/api/whatsapp/closer/config', async (req, res) => {
       authorizedPricing: string;
       onlyApproachedLeads: boolean;
       autoUpdateCrmStage: boolean;
+      testPhone: string;
+      testCompanyName: string;
+      testNiche: string;
+      testCity: string;
+      testModeOnly: boolean;
+      trainingNotes: string;
     }>;
     await updateAlphaCloserConfig(patch);
     const status = await getAlphaCloserStatus();
@@ -271,6 +281,48 @@ app.post('/api/whatsapp/closer/config', async (req, res) => {
   } catch (error) {
     res.status(500).json({
       error: error instanceof Error ? error.message : 'Erro ao salvar configuração do ALPHA CLOSER PRO.',
+    });
+  }
+});
+
+app.post('/api/whatsapp/closer/test-reset', async (_req, res) => {
+  resetTestTrainingSession();
+  const status = await getAlphaCloserStatus();
+  res.json({ ok: true, status });
+});
+
+app.post('/api/whatsapp/closer/test-start', async (_req, res) => {
+  try {
+    const cfg = await loadAlphaCloserConfig();
+    if (!cfg.testPhone?.trim()) {
+      res.status(400).json({ error: 'Informe e salve um Número Teste (com DDD) antes de iniciar o treino.' });
+      return;
+    }
+    if (!isWhatsAppQrConnected()) {
+      res.status(400).json({ error: 'Conecte o WhatsApp via QR Code primeiro para testar ao vivo.' });
+      return;
+    }
+
+    resetTestTrainingSession();
+    if (!cfg.enabled) {
+      await updateAlphaCloserConfig({ enabled: true });
+    }
+
+    const testLead = await buildTestTrainingLead();
+    const opening = await generateFullOutreach(testLead, [], `Assinar como ${cfg.sellerName || 'Vitor'} da Alpha Vortex`);
+    const best =
+      opening.abordagens.find((a) => a.key === opening.melhor_abordagem_key) ||
+      opening.abordagens[0];
+    const message = best?.mensagem || opening.messages.curiosidade;
+
+    await sendWhatsAppQrMessage(cfg.testPhone, message);
+    recordTestOpeningOutbound(message);
+
+    const status = await getAlphaCloserStatus();
+    res.json({ ok: true, message, status });
+  } catch (error) {
+    res.status(500).json({
+      error: error instanceof Error ? error.message : 'Falha ao enviar abordagem inicial para o Número Teste.',
     });
   }
 });
@@ -368,4 +420,14 @@ if (process.env.NODE_ENV === 'production') {
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`[Lead Scanner Lite API] rodando em http://0.0.0.0:${PORT}`);
   void autoRestoreWhatsAppSession();
+
+  // Mantém o serviço aquecido no Render quando RENDER_EXTERNAL_URL está disponível
+  const renderUrl = process.env.RENDER_EXTERNAL_URL?.trim();
+  if (renderUrl) {
+    setInterval(() => {
+      fetch(`${renderUrl.replace(/\/$/, '')}/api/health`).catch(() => {
+        // ignore transient ping error
+      });
+    }, 4 * 60 * 1000);
+  }
 });

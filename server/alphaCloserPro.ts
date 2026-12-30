@@ -460,14 +460,26 @@ export async function runAlphaCloserProReply(params: {
   conversations?: ConversationItem[];
   authorizedPricing?: string;
   sellerName?: string;
+  trainingNotes?: string;
 }): Promise<AlphaCloserReplyResult> {
-  const { lead, clientReply, conversations = [], authorizedPricing, sellerName = 'Vitor' } = params;
+  const {
+    lead,
+    clientReply,
+    conversations = [],
+    authorizedPricing,
+    sellerName = 'Vitor',
+    trainingNotes,
+  } = params;
   const context = buildLeadContext(lead, conversations);
   const botHint = detectAutomatedMenu(clientReply);
 
   const pricingBlock = authorizedPricing?.trim()
     ? `PREÇOS E CONDIÇÕES AUTORIZADOS PELA ALPHA VORTEX (use SOMENTE estes quando o cliente pedir valores objetivamente — NUNCA invente outros):\n${authorizedPricing.trim()}`
     : `PREÇOS AUTORIZADOS: NENHUM preço foi autorizado para envio automático. Se o cliente pedir valores, explique que o investimento varia conforme o escopo, faça 1 pergunta de diagnóstico ou ofereça a demonstração gratuita — NUNCA invente valores.`;
+
+  const trainingBlock = trainingNotes?.trim()
+    ? `\nINSTRUÇÕES DE TREINAMENTO DO DONO DA CONTA (SIGA COM PRIORIDADE MÁXIMA):\n${trainingNotes.trim()}\n`
+    : '';
 
   const userPrompt = `Analise a nova mensagem recebida no WhatsApp e aja exatamente como o ALPHA CLOSER PRO (${sellerName}, representante comercial da ALPHA VORTEX).
 
@@ -478,7 +490,7 @@ ${botHint.isBot ? `SINAL DO DETECTOR: Esta mensagem tem fortes características 
 DADOS REAIS E HISTÓRICO DA EMPRESA PROSPECTADA NO CRM:
 ${context}
 
-${pricingBlock}
+${pricingBlock}${trainingBlock}
 
 Retorne EXATAMENTE este JSON (sem markdown):
 {

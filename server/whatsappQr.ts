@@ -9,8 +9,10 @@ import QRCode from 'qrcode';
 import {
   clearPersistedWhatsAppSession,
   createPersistentAuthState,
+  getCloudPersistenceReason,
   hasPersistedWhatsAppSession,
   isCloudSessionPersistenceEnabled,
+  probeCloudSessionPersistence,
 } from './whatsappAuthStore.ts';
 import {
   handleIncomingWhatsAppMessage,
@@ -27,6 +29,7 @@ export interface WhatsAppQrStatus {
   pushName: string | null;
   lastError: string | null;
   persistentCloudSession: boolean;
+  persistentCloudReason: string | null;
 }
 
 const logger = pino({ level: 'silent' });
@@ -34,7 +37,9 @@ const logger = pino({ level: 'silent' });
 let activeSocket: WASocket | null = null;
 let isStarting = false;
 let manualDisconnect = false;
+let loggedOutByPhone = false;
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+let watchdogTimer: ReturnType<typeof setInterval> | null = null;
 let reconnectAttempts = 0;
 
 const state: WhatsAppQrStatus = {
@@ -44,6 +49,7 @@ const state: WhatsAppQrStatus = {
   pushName: null,
   lastError: null,
   persistentCloudSession: false,
+  persistentCloudReason: null,
 };
 
 function clearReconnectTimer(): void {
@@ -75,9 +81,11 @@ function normalizeBrazilianDigits(rawPhone: string): string {
 }
 
 export function getWhatsAppQrStatus(): WhatsAppQrStatus {
+  const persistent = state.persistentCloudSession || isCloudSessionPersistenceEnabled();
   return {
     ...state,
-    persistentCloudSession: state.persistentCloudSession || isCloudSessionPersistenceEnabled(),
+    persistentCloudSession: persistent,
+    persistentCloudReason: persistent ? null : state.persistentCloudReason || getCloudPersistenceReason(),
   };
 }
 
@@ -125,9 +133,36 @@ function extractIncomingText(rawMessage: unknown): string {
   return '';
 }
 
+function startKeepConnectedWatchdog(): void {
+  if (watchdogTimer) return;
+  watchdogTimer = setInterval(async () => {
+    if (manualDisconnect || loggedOutByPhone || isStarting) return;
+    if (state.status === 'connected' && activeSocket) return;
+    if (state.status === 'qr' || state.status === 'connecting') return;
+    try {
+      const exists = await hasPersistedWhatsAppSession();
+      if (exists) {
+        console.log('[WhatsApp Watchdog] Sessão persistente detectada — reconectando...');
+        await connectWhatsAppQr();
+      }
+    } catch {
+      // ignore transient watchdog error
+    }
+  }, 60_000);
+}
+
 export async function autoRestoreWhatsAppSession(): Promise<void> {
   try {
+    const probe = await probeCloudSessionPersistence();
+    state.persistentCloudSession = probe.enabled;
+    state.persistentCloudReason = probe.reason;
+    console.log(
+      `[WhatsApp] Persistência Supabase: ${probe.enabled ? 'ATIVA' : `INATIVA (${probe.reason})`}`
+    );
+
     await loadAlphaCloserConfig();
+    startKeepConnectedWatchdog();
+
     const exists = await hasPersistedWhatsAppSession();
     if (!exists) return;
     console.log('[WhatsApp] Sessão salva encontrada — reconectando automaticamente...');
@@ -148,6 +183,7 @@ export async function connectWhatsAppQr(): Promise<WhatsAppQrStatus> {
   clearReconnectTimer();
   isStarting = true;
   manualDisconnect = false;
+  loggedOutByPhone = false;
   state.status = 'connecting';
   state.lastError = null;
   state.qrDataUrl = null;
@@ -155,6 +191,7 @@ export async function connectWhatsAppQr(): Promise<WhatsAppQrStatus> {
   try {
     const { state: authState, saveCreds, persistentCloud } = await createPersistentAuthState();
     state.persistentCloudSession = persistentCloud;
+    state.persistentCloudReason = persistentCloud ? null : getCloudPersistenceReason();
 
     let version: [number, number, number] | undefined;
     try {
@@ -261,7 +298,8 @@ export async function connectWhatsAppQr(): Promise<WhatsAppQrStatus> {
 
         const isLoggedOut = statusCode === DisconnectReason.loggedOut;
         const isReplaced = statusCode === DisconnectReason.connectionReplaced;
-        const shouldReconnect = !manualDisconnect && !isLoggedOut && !isReplaced;
+        const shouldReconnect =
+          !manualDisconnect && !isLoggedOut && (!isReplaced || reconnectAttempts < 3);
 
         activeSocket = null;
         state.qrDataUrl = null;
@@ -269,25 +307,28 @@ export async function connectWhatsAppQr(): Promise<WhatsAppQrStatus> {
         state.pushName = null;
 
         if (isLoggedOut) {
+          loggedOutByPhone = true;
           await clearPersistedWhatsAppSession();
           state.status = 'disconnected';
           state.lastError =
             'Sessão encerrada pelo celular. Clique em "Gerar QR Code" para conectar novamente.';
+        } else if (shouldReconnect) {
+          // Reconexão automática (incluindo 440 durante deploy no Render, 515 restartRequired, 408/428)
+          reconnectAttempts += 1;
+          const delayMs = isReplaced
+            ? 12_000
+            : Math.min(30_000, Math.max(1_500, reconnectAttempts * 2_500));
+          state.status = 'connecting';
+          clearReconnectTimer();
+          reconnectTimer = setTimeout(() => {
+            if (!manualDisconnect && !loggedOutByPhone) {
+              void connectWhatsAppQr();
+            }
+          }, delayMs);
         } else if (isReplaced) {
           state.status = 'disconnected';
           state.lastError =
             'Sessão substituída por outra conexão ativa. Clique em "Gerar QR Code" para reconectar.';
-        } else if (shouldReconnect) {
-          // Reconexão automática com backoff suave (ex: 515 restartRequired, 408/428 queda temporária)
-          reconnectAttempts += 1;
-          const delayMs = Math.min(30_000, Math.max(1_500, reconnectAttempts * 2_500));
-          state.status = 'connecting';
-          clearReconnectTimer();
-          reconnectTimer = setTimeout(() => {
-            if (!manualDisconnect) {
-              void connectWhatsAppQr();
-            }
-          }, delayMs);
         } else {
           state.status = 'disconnected';
         }

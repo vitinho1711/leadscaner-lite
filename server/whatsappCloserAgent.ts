@@ -14,6 +14,12 @@ export interface AlphaCloserConfig {
   authorizedPricing: string;
   onlyApproachedLeads: boolean;
   autoUpdateCrmStage: boolean;
+  testPhone: string;
+  testCompanyName: string;
+  testNiche: string;
+  testCity: string;
+  testModeOnly: boolean;
+  trainingNotes: string;
 }
 
 export interface CloserActivityLog {
@@ -43,12 +49,20 @@ interface SyncedLeadRecord extends LeadPayload {
   normalized_phone?: string | null;
 }
 
+const TRAINING_LEAD_ID = '__training_lead__';
+
 const DEFAULT_CONFIG: AlphaCloserConfig = {
   enabled: false,
   sellerName: 'Vitor',
   authorizedPricing: '',
   onlyApproachedLeads: true,
   autoUpdateCrmStage: true,
+  testPhone: '',
+  testCompanyName: 'Hamburgueria Teste',
+  testNiche: 'Hamburgueria',
+  testCity: 'São Paulo',
+  testModeOnly: false,
+  trainingNotes: '',
 };
 
 const CONFIG_KEY = 'alpha_closer_config';
@@ -89,8 +103,12 @@ export function registerCloserReplySender(fn: ReplySenderFn): void {
 
 function getAdminSupabase(): SupabaseClient | null {
   const url = process.env.VITE_SUPABASE_URL?.trim() || process.env.SUPABASE_URL?.trim() || '';
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() || '';
-  if (!url || !serviceKey) return null;
+  const serviceKey =
+    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ||
+    process.env.SUPABASE_SECRET_KEY?.trim() ||
+    process.env.SUPABASE_SERVICE_KEY?.trim() ||
+    '';
+  if (!url || !serviceKey || serviceKey.startsWith('sb_publishable_')) return null;
   return createClient(url, serviceKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
@@ -197,6 +215,24 @@ export async function updateAlphaCloserConfig(
       patch.autoUpdateCrmStage !== undefined
         ? Boolean(patch.autoUpdateCrmStage)
         : config.autoUpdateCrmStage,
+    testPhone:
+      patch.testPhone !== undefined ? String(patch.testPhone).trim() : config.testPhone,
+    testCompanyName:
+      patch.testCompanyName !== undefined
+        ? String(patch.testCompanyName).trim() || 'Hamburgueria Teste'
+        : config.testCompanyName,
+    testNiche:
+      patch.testNiche !== undefined
+        ? String(patch.testNiche).trim() || 'Hamburgueria'
+        : config.testNiche,
+    testCity:
+      patch.testCity !== undefined
+        ? String(patch.testCity).trim() || 'São Paulo'
+        : config.testCity,
+    testModeOnly:
+      patch.testModeOnly !== undefined ? Boolean(patch.testModeOnly) : config.testModeOnly,
+    trainingNotes:
+      patch.trainingNotes !== undefined ? String(patch.trainingNotes) : config.trainingNotes,
   };
 
   const serialized = JSON.stringify(config);
@@ -225,6 +261,53 @@ export async function updateAlphaCloserConfig(
   }
 
   return { ...config };
+}
+
+export function resetTestTrainingSession(): void {
+  memoryConversationsByLead.delete(TRAINING_LEAD_ID);
+  const testSet = new Set(phoneVariants(config.testPhone));
+  for (const jid of Array.from(closedJids)) {
+    const digits = jid.split('@')[0].split(':')[0].replace(/\D/g, '');
+    if (phoneVariants(digits).some((v) => testSet.has(v))) {
+      closedJids.delete(jid);
+    }
+  }
+  for (const jid of Array.from(botRepliesByJid.keys())) {
+    const digits = jid.split('@')[0].split(':')[0].replace(/\D/g, '');
+    if (phoneVariants(digits).some((v) => testSet.has(v))) {
+      botRepliesByJid.delete(jid);
+    }
+  }
+}
+
+export async function buildTestTrainingLead(): Promise<SyncedLeadRecord> {
+  const cfg = await loadAlphaCloserConfig();
+  return {
+    id: TRAINING_LEAD_ID,
+    company_name: cfg.testCompanyName || 'Hamburgueria Teste',
+    niche: cfg.testNiche || 'Hamburgueria',
+    city: cfg.testCity || 'São Paulo',
+    phone: cfg.testPhone,
+    normalized_phone: cfg.testPhone.replace(/\D/g, ''),
+    has_website: false,
+    status: 'abordagem_enviada',
+    source: 'manual',
+    notes: 'Lead simulado para treinamento ao vivo da IA via Número Teste.',
+  };
+}
+
+export function recordTestOpeningOutbound(message: string): void {
+  const nowIso = new Date().toISOString();
+  const mem = memoryConversationsByLead.get(TRAINING_LEAD_ID) || [];
+  mem.push({ channel: 'whatsapp', direction: 'outbound', message, sent_at: nowIso });
+  memoryConversationsByLead.set(TRAINING_LEAD_ID, mem.slice(-20));
+}
+
+function isTestPhoneMatch(senderPhone: string, configuredTestPhone: string): boolean {
+  if (!configuredTestPhone?.trim()) return false;
+  const testSet = new Set(phoneVariants(configuredTestPhone));
+  if (testSet.size === 0) return false;
+  return phoneVariants(senderPhone).some((v) => testSet.has(v));
 }
 
 export function syncLeadsForCloser(leads: SyncedLeadRecord[]): number {
@@ -383,12 +466,22 @@ async function processBufferedIncoming(jid: string, senderPhone: string, combine
   const currentConfig = await loadAlphaCloserConfig();
   if (!currentConfig.enabled || !replySender) return;
 
+  const isTrainingContact = isTestPhoneMatch(senderPhone, currentConfig.testPhone);
+
   if (closedJids.has(jid)) {
     return;
   }
 
-  // REGRA ABSOLUTA (Seção 2): verifica se o remetente pertence a uma empresa prospectada no CRM
-  const lead = await findMatchingCrmLead(senderPhone);
+  // Se o Modo Somente Treinamento estiver ligado, responde APENAS o Número Teste
+  if (!isTrainingContact && currentConfig.testModeOnly) {
+    return;
+  }
+
+  // REGRA ABSOLUTA (Seção 2): verifica se é o Número Teste OU uma empresa prospectada no CRM
+  const lead = isTrainingContact
+    ? await buildTestTrainingLead()
+    : await findMatchingCrmLead(senderPhone);
+
   if (!lead) {
     stats.ignoredPersonalCount += 1;
     pushLog({
@@ -405,8 +498,8 @@ async function processBufferedIncoming(jid: string, senderPhone: string, combine
     return;
   }
 
-  // Não responder leads já encerrados (perdido ou fechado)
-  if (lead.status === 'perdido' || lead.status === 'fechado') {
+  // Não responder leads reais já encerrados (perdido ou fechado)
+  if (!isTrainingContact && (lead.status === 'perdido' || lead.status === 'fechado')) {
     pushLog({
       action: 'ignored_stage',
       companyName: lead.company_name,
@@ -421,8 +514,9 @@ async function processBufferedIncoming(jid: string, senderPhone: string, combine
     return;
   }
 
-  // Se o filtro "apenas leads já abordados" estiver ativo, ignora leads que ainda não receberam abordagem
+  // Se o filtro "apenas leads já abordados" estiver ativo, ignora leads reais que ainda não receberam abordagem
   if (
+    !isTrainingContact &&
     currentConfig.onlyApproachedLeads &&
     (lead.status === 'novo_lead' || lead.status === 'qualificado')
   ) {
@@ -448,7 +542,7 @@ async function processBufferedIncoming(jid: string, senderPhone: string, combine
     if (prevBot && prevBot.lastAt > twelveHoursAgo && prevBot.count >= 1) {
       pushLog({
         action: 'paused_bot_loop',
-        companyName: lead.company_name,
+        companyName: isTrainingContact ? `[TREINO] ${lead.company_name}` : lead.company_name,
         phoneMasked: maskPhone(senderPhone),
         contactType: 'atendimento_automatizado',
         classification: 'Neutro',
@@ -462,20 +556,26 @@ async function processBufferedIncoming(jid: string, senderPhone: string, combine
   }
 
   try {
-    const history = await fetchLeadConversations(lead.id);
+    const history = isTrainingContact
+      ? memoryConversationsByLead.get(TRAINING_LEAD_ID) || []
+      : await fetchLeadConversations(lead.id);
+
     const result = await runAlphaCloserProReply({
       lead,
       clientReply: combinedText,
       conversations: history,
       authorizedPricing: currentConfig.authorizedPricing,
       sellerName: currentConfig.sellerName,
+      trainingNotes: currentConfig.trainingNotes,
     });
+
+    const displayCompany = isTrainingContact ? `[TREINO] ${lead.company_name}` : lead.company_name;
 
     if (!result.deve_responder || !result.resposta_sugerida.trim()) {
       stats.ignoredPersonalCount += 1;
       pushLog({
         action: 'ignored_personal',
-        companyName: lead.company_name,
+        companyName: displayCompany,
         phoneMasked: maskPhone(senderPhone),
         contactType: result.tipo_contato,
         classification: result.classificacao,
@@ -497,12 +597,26 @@ async function processBufferedIncoming(jid: string, senderPhone: string, combine
     }
 
     await replySender(jid, result.resposta_sugerida);
-    await persistConversationAndStage({
-      lead,
-      inboundText: combinedText,
-      outboundText: result.resposta_sugerida,
-      nextStage: result.etapa_sugerida,
-    });
+
+    if (isTrainingContact) {
+      const nowIso = new Date().toISOString();
+      const mem = memoryConversationsByLead.get(TRAINING_LEAD_ID) || [];
+      mem.push({ channel: 'whatsapp', direction: 'inbound', message: combinedText, sent_at: nowIso });
+      mem.push({
+        channel: 'whatsapp',
+        direction: 'outbound',
+        message: result.resposta_sugerida,
+        sent_at: new Date(Date.now() + 1000).toISOString(),
+      });
+      memoryConversationsByLead.set(TRAINING_LEAD_ID, mem.slice(-20));
+    } else {
+      await persistConversationAndStage({
+        lead,
+        inboundText: combinedText,
+        outboundText: result.resposta_sugerida,
+        nextStage: result.etapa_sugerida,
+      });
+    }
 
     if (result.deve_encerrar_contato) {
       stats.closedOptOutCount += 1;
@@ -518,7 +632,7 @@ async function processBufferedIncoming(jid: string, senderPhone: string, combine
         : result.tipo_contato === 'atendimento_automatizado'
         ? 'bot_transfer'
         : 'replied',
-      companyName: lead.company_name,
+      companyName: displayCompany,
       phoneMasked: maskPhone(senderPhone),
       contactType: result.tipo_contato,
       classification: result.classificacao,
@@ -531,7 +645,7 @@ async function processBufferedIncoming(jid: string, senderPhone: string, combine
     const msg = err instanceof Error ? err.message : 'Erro desconhecido no ALPHA CLOSER PRO.';
     pushLog({
       action: 'error',
-      companyName: lead.company_name,
+      companyName: isTrainingContact ? `[TREINO] ${lead.company_name}` : lead.company_name,
       phoneMasked: maskPhone(senderPhone),
       contactType: 'responsavel_empresa',
       classification: null,

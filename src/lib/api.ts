@@ -142,6 +142,21 @@ export async function syncLeadsForCloserApi(leads: Lead[]): Promise<{ ok: boolea
   });
 }
 
+export async function resetCloserTestSessionApi(): Promise<{
+  ok: boolean;
+  status: import('../types').AlphaCloserStatus;
+}> {
+  return requestJson('/api/whatsapp/closer/test-reset', { method: 'POST' });
+}
+
+export async function startCloserTestSessionApi(): Promise<{
+  ok: boolean;
+  message: string;
+  status: import('../types').AlphaCloserStatus;
+}> {
+  return requestJson('/api/whatsapp/closer/test-start', { method: 'POST' });
+}
+
 export interface WhatsAppQrStatus {
   status: 'disconnected' | 'connecting' | 'qr' | 'connected';
   qrDataUrl: string | null;
@@ -149,6 +164,7 @@ export interface WhatsAppQrStatus {
   pushName: string | null;
   lastError: string | null;
   persistentCloudSession?: boolean;
+  persistentCloudReason?: string | null;
 }
 
 export async function fetchWhatsAppQrStatus(): Promise<WhatsAppQrStatus> {
