@@ -485,19 +485,18 @@ export const AlphaCloserPanel: React.FC<Props> = ({
 
           <div>
             <label className="block text-xs text-[#9299A3] mb-1">
-              Preços autorizados e condições (Seções 8 e 12)
+              Tabela Oficial / Preços autorizados (Seções 8, 12 e 14)
             </label>
             <textarea
-              rows={5}
+              rows={4}
               value={authorizedPricing}
               onChange={(e) => setAuthorizedPricing(e.target.value)}
-              placeholder={`Ex:\n- Cardápio digital próprio: R$ 690 (ou 3x sem juros)\n- Landing page profissional: R$ 950\n- Site institucional completo: R$ 1.500\n- Sistemas sob medida: orçamento após diagnóstico`}
+              placeholder={`Cardápio digital: R$ 500,00\nDesign: R$ 350,00`}
               className="w-full rounded-lg border border-[#262A30] bg-[#090A0C] px-3 py-2 text-xs text-[#F5F5F5] placeholder:text-[#68707C] focus:border-[#C5A46D] focus:outline-none leading-relaxed"
             />
             <p className="text-[11px] text-[#68707C] mt-1">
-              O agente informa apenas valores escritos aqui quando o cliente pedir objetivamente. Se
-              ficar vazio, nunca inventa preço — investiga a necessidade e oferece demonstração
-              gratuita.
+              Tabela oficial ativa: <strong>Cardápio digital: R$ 500,00</strong> e{' '}
+              <strong>Design: R$ 350,00</strong>. A IA nunca inventa outros valores ou condições.
             </p>
           </div>
 

@@ -54,7 +54,7 @@ const TRAINING_LEAD_ID = '__training_lead__';
 const DEFAULT_CONFIG: AlphaCloserConfig = {
   enabled: false,
   sellerName: 'Vitor',
-  authorizedPricing: '',
+  authorizedPricing: 'Cardápio digital: R$ 500,00\nDesign: R$ 350,00',
   onlyApproachedLeads: true,
   autoUpdateCrmStage: true,
   testPhone: '',

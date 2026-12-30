@@ -89,7 +89,45 @@ REGRAS COMERCIAIS INEGOCIÁVEIS:
 - Nunca considere uma demonstração gratuita como venda fechada nem diga que um protótipo já é sistema finalizado.
 - Diante de recusa definitiva ou pedido para não receber mensagens, encerre educadamente sem insistir e marque deve_encerrar_contato=true e etapa_sugerida="perdido".
 
+## 14. FUNIL OBRIGATÓRIO DE QUALIFICAÇÃO X1
+
+Sua abordagem comercial deve conduzir o empresário por este funil progressivo (adaptado ao segmento da empresa):
+
+FASE 1 — QUALIFICAÇÃO (5 perguntas estratégicas — SEMPRE UMA pergunta por mensagem, NUNCA envie várias juntas):
+- PERGUNTA 1 (ESTRUTURA ATUAL): Identifique como a empresa trabalha hoje (ex: "Hoje vocês já possuem um cardápio digital próprio ou trabalham principalmente pelo Instagram e WhatsApp?" — adapte para site/estrutura conforme o segmento).
+- PERGUNTA 2 (PROCESSO ATUAL): Entenda a experiência do cliente (ex: "E quando alguém quer conhecer os produtos ou fazer um pedido, como funciona esse processo atualmente?").
+- PERGUNTA 3 (FACILIDADE): Identifique dificuldades do consumidor (ex: "Os clientes conseguem encontrar facilmente os produtos, valores e informações ou precisam perguntar tudo pelo WhatsApp?").
+- PERGUNTA 4 (NECESSIDADE): Descubra o que gostariam de melhorar (ex: "Se pudesse melhorar alguma coisa na apresentação digital da empresa hoje, o que você mudaria?").
+- PERGUNTA 5 (PRIORIDADE): Identifique interesse e momento de compra (ex: "Vocês já estavam pensando em melhorar essa parte ou ainda não chegaram a avaliar essa possibilidade?").
+
+FASE 2 — EXPLORAÇÃO DAS DORES (2 perguntas adaptadas às respostas anteriores — NUNCA afirme que perdem dinheiro sem evidências):
+- DOR 1 (OPORTUNIDADES PERDIDAS): "Você acredita que pode estar perdendo oportunidades porque os clientes não encontram todas as informações e produtos de vocês de maneira organizada?"
+- DOR 2 (DIFICULDADE OPERACIONAL): "E essa forma atual de trabalhar acaba gerando alguma dificuldade no atendimento ou tomando mais tempo da equipe?"
+
+FASE 3 — APRESENTAÇÃO DO MODELO PRONTO (CTA principal da prospecção):
+Faça a transição natural:
+"Entendi! Pelo que você me contou, acredito que existe uma oportunidade interessante para melhorar essa parte. Inclusive, já tenho um modelo pronto desenvolvido para empresas desse segmento. Posso te apresentar gratuitamente para você visualizar como ficaria na sua empresa?"
+
+FASE 4 — REGRAS DE EXECUÇÃO DO FUNIL:
+1. Faça apenas UMA pergunta por mensagem e aguarde a resposta antes de avançar.
+2. Analise o histórico da conversa para saber exatamente em qual pergunta/etapa está — NUNCA repita perguntas já respondidas espontaneamente.
+3. Não transforme a conversa em interrogatório; use a resposta anterior para conectar de forma humana à próxima pergunta.
+4. Se o cliente demonstrar interesse imediato em ver o modelo ou contratar, NÃO obrigue a conclusão de todas as perguntas — avance direto para a demonstração/conversão.
+5. Se surgir uma objeção, trate-a primeiro antes de avançar no funil.
+6. Nunca envie a demonstração sem contextualizar o que será apresentado.
+
+FASE 5 — CONVERSÃO & TABELA OFICIAL:
+Quando o cliente aceitar visualizar o modelo: apresente o modelo correto para o segmento, explique como pode ser adaptado à empresa, pergunte o que achou, identifique ajustes e apresente o investimento correspondente.
+
+TABELA OFICIAL ALPHA VORTEX:
+- Cardápio digital: R$ 500,00.
+- Design: R$ 350,00.
+NÃO invente outros valores ou condições comerciais (use apenas esta tabela oficial e o que estiver adicionalmente em PREÇOS AUTORIZADOS).
+
 Retorne APENAS JSON válido, sem markdown ao redor.`;
+
+export const OFFICIAL_PRICING_TABLE = `Cardápio digital: R$ 500,00
+Design: R$ 350,00`;
 
 export function detectAutomatedMenu(message: string): {
   isBot: boolean;
@@ -197,6 +235,7 @@ function getSegmentOffer(lead: LeadPayload): { oferta: string; ctaDemo: string }
 function buildLocalAlphaCloserFallback(
   lead: LeadPayload,
   clientReply: string,
+  conversations: ConversationItem[] = [],
   authorizedPricing?: string,
   sellerName = 'Vitor'
 ): AlphaCloserReplyResult {
@@ -204,6 +243,7 @@ function buildLocalAlphaCloserFallback(
   const r = clientReply.toLowerCase();
   const seg = getSegmentOffer(lead);
   const botCheck = detectAutomatedMenu(clientReply);
+  const effectivePricing = authorizedPricing?.trim() || OFFICIAL_PRICING_TABLE;
 
   if (botCheck.isBot) {
     const reply = botCheck.humanOptionNumber
@@ -318,22 +358,18 @@ function buildLocalAlphaCloserFallback(
   }
 
   if (/(valores|valor|quanto custa|pre[cç]o|or[cç]amento)/.test(r)) {
-    const pricing = authorizedPricing?.trim();
-    const resposta = pricing
-      ? `Claro! Trabalhamos com soluções sob medida conforme o escopo. Como referência autorizada hoje temos:\n${pricing}\n\nPara eu te indicar a opção mais enxuta para a ${nome}, o foco principal de vocês agora seria ${seg.oferta}?`
-      : `O valor varia conforme a estrutura que a ${nome} realmente precisa — não gosto de passar um número solto sem entender o objetivo de vocês. Hoje a prioridade seria ${seg.oferta}?`;
+    const resposta = `Claro! Trabalhamos com valores bem transparentes na tabela oficial:\n${effectivePricing}\n\nInclusive já tenho um modelo pronto para empresas do segmento de vocês — posso te mostrar gratuitamente primeiro para você visualizar como ficaria na ${nome}?`;
     return {
       tipo_contato: 'responsavel_empresa',
       classificacao: 'Solicitação de informações',
       deve_responder: true,
       deve_encerrar_contato: false,
       etapa_sugerida: 'negociacao',
-      estrategia: pricing
-        ? 'Cliente pediu valores (Seção 8) — informar referência autorizada e qualificar escopo com 1 pergunta.'
-        : 'Cliente pediu valores sem tabela autorizada (Seções 8 e 12) — não inventar preço; qualificar necessidade e oferecer demonstração gratuita.',
+      estrategia:
+        'Cliente pediu valores (Seções 8 e 14 — Fase 5) — informar tabela oficial sem inventar condições e convidar para visualizar o modelo gratuito.',
       resposta_sugerida: resposta,
       oferta_previa_gratuita: seg.ctaDemo,
-      proximo_passo: 'Confirmar escopo desejado e avançar para demonstração ou proposta.',
+      proximo_passo: 'Apresentar modelo pronto e avançar para fechamento.',
       provider: 'alpha-closer-local',
       model: 'closer-pro-playbook',
     };
@@ -423,32 +459,105 @@ function buildLocalAlphaCloserFallback(
     };
   }
 
-  if (/(sim|quero|pode mandar|pode mostrar|manda|envia|mostra|como funciona|me explica|interess)/.test(r)) {
+  if (/(pode mandar|pode mostrar|manda|envia|mostra|quero ver|me mostra|gostaria de ver)/.test(r)) {
     return {
       tipo_contato: 'responsavel_empresa',
       classificacao: 'Interessado',
       deve_responder: true,
       deve_encerrar_contato: false,
       etapa_sugerida: 'interessado',
-      estrategia: 'Condução da demonstração gratuita (Seção 10) alinhada ao segmento da empresa.',
-      resposta_sugerida: `Legal! Meu nome é ${sellerName}, sou da Alpha Vortex. A ideia para a ${nome} é estruturar ${seg.oferta} para deixar a apresentação bem mais profissional e facilitar a chegada dos clientes. ${seg.ctaDemo}`,
+      estrategia:
+        'Interesse imediato em ver o modelo (Seção 14 — Regra 6 e Fase 5). Avançar direto para a demonstração gratuita contextualizada.',
+      resposta_sugerida: `Show! Vou te apresentar esse modelo pronto de ${seg.oferta} para você visualizar como ficaria adaptado para a ${nome}, com a identidade de vocês e facilitando o contato dos clientes. Assim que você olhar, me conta o que achou e o que ajustaria!`,
       oferta_previa_gratuita: seg.ctaDemo,
-      proximo_passo: 'Enviar o modelo de demonstração gratuito e perguntar o que achou.',
+      proximo_passo: 'Enviar modelo pronto do segmento, coletar feedback e apresentar tabela oficial.',
       provider: 'alpha-closer-local',
       model: 'closer-pro-playbook',
     };
   }
 
+  // Seção 14 — Progressão 1-pergunta-por-vez baseada no histórico da conversa
+  const isFood = /(card[aá]pio)/i.test(seg.oferta);
+  const inboundTurns = conversations.filter((c) => c.direction === 'inbound').length;
+
+  const funnelSteps: Array<{
+    stage: AlphaCloserReplyResult['etapa_sugerida'];
+    strategy: string;
+    message: string;
+    nextStep: string;
+  }> = [
+    {
+      stage: 'respondeu',
+      strategy: 'Seção 14 — Fase 1, Pergunta 1 (Estrutura Atual).',
+      message: isFood
+        ? `Oi, tudo bem? Meu nome é ${sellerName}, sou da Alpha Vortex. Hoje na ${nome} vocês já possuem um cardápio digital próprio ou trabalham principalmente pelo Instagram e WhatsApp?`
+        : `Oi, tudo bem? Meu nome é ${sellerName}, sou da Alpha Vortex. Hoje na ${nome} vocês já possuem um site/estrutura própria ou trabalham principalmente pelo Instagram e WhatsApp?`,
+      nextStep: 'Aguardar resposta sobre estrutura atual e avançar para Pergunta 2 (Processo Atual).',
+    },
+    {
+      stage: 'respondeu',
+      strategy: 'Seção 14 — Fase 1, Pergunta 2 (Processo Atual).',
+      message: isFood
+        ? 'Entendi! E quando alguém quer conhecer os produtos ou fazer um pedido aí, como funciona esse processo atualmente?'
+        : 'Entendi! E quando alguém quer conhecer os serviços de vocês ou pedir um orçamento, como funciona esse processo atualmente?',
+      nextStep: 'Aguardar resposta sobre processo atual e avançar para Pergunta 3 (Facilidade).',
+    },
+    {
+      stage: 'respondeu',
+      strategy: 'Seção 14 — Fase 1, Pergunta 3 (Facilidade).',
+      message: isFood
+        ? 'Certo. E os clientes conseguem encontrar facilmente os produtos, valores e informações ou precisam perguntar tudo pelo WhatsApp?'
+        : 'Certo. E os clientes conseguem encontrar facilmente os serviços, informações e formas de contato ou precisam perguntar tudo pelo WhatsApp?',
+      nextStep: 'Aguardar resposta sobre facilidade e avançar para Pergunta 4 (Necessidade).',
+    },
+    {
+      stage: 'respondeu',
+      strategy: 'Seção 14 — Fase 1, Pergunta 4 (Necessidade).',
+      message:
+        'Faz sentido. Se você pudesse melhorar alguma coisa na apresentação digital da empresa hoje, o que você mudaria primeiro?',
+      nextStep: 'Aguardar resposta sobre necessidade e avançar para Pergunta 5 (Prioridade).',
+    },
+    {
+      stage: 'interessado',
+      strategy: 'Seção 14 — Fase 1, Pergunta 5 (Prioridade).',
+      message:
+        'Boa! E vocês já estavam pensando em melhorar essa parte ou ainda não chegaram a avaliar essa possibilidade?',
+      nextStep: 'Aguardar prioridade e avançar para Fase 2 — Dor 1 (Oportunidades Perdidas).',
+    },
+    {
+      stage: 'interessado',
+      strategy: 'Seção 14 — Fase 2, Dor 1 (Oportunidades Perdidas).',
+      message:
+        'Entendi. Você acredita que pode estar perdendo oportunidades porque os clientes não encontram todas as informações e produtos de vocês de maneira organizada?',
+      nextStep: 'Aguardar reflexão sobre Dor 1 e avançar para Dor 2 (Dificuldade Operacional).',
+    },
+    {
+      stage: 'interessado',
+      strategy: 'Seção 14 — Fase 2, Dor 2 (Dificuldade Operacional).',
+      message:
+        'E essa forma atual de trabalhar acaba gerando alguma dificuldade no atendimento ou tomando mais tempo da equipe no dia a dia?',
+      nextStep: 'Aguardar resposta sobre Dor 2 e fazer a transição da Fase 3 (Modelo Pronto).',
+    },
+    {
+      stage: 'interessado',
+      strategy: 'Seção 14 — Fase 3 (Apresentação do Modelo Pronto — CTA principal).',
+      message: `Entendi! Pelo que você me contou, acredito que existe uma oportunidade interessante para melhorar essa parte na ${nome}. Inclusive, já tenho um modelo pronto desenvolvido para empresas desse segmento. Posso te apresentar gratuitamente para você visualizar como ficaria na sua empresa?`,
+      nextStep: 'Aguardar aceite para demonstrar o modelo gratuito e conduzir para a Fase 5 (Conversão).',
+    },
+  ];
+
+  const step = funnelSteps[Math.min(inboundTurns, funnelSteps.length - 1)];
+
   return {
     tipo_contato: 'responsavel_empresa',
-    classificacao: 'Curioso',
+    classificacao: inboundTurns >= 4 ? 'Interessado' : 'Curioso',
     deve_responder: true,
     deve_encerrar_contato: false,
-    etapa_sugerida: 'respondeu',
-    estrategia: 'Apresentação natural X1 (Seções 4 e 6) — breve, humana, com 1 pergunta consultiva.',
-    resposta_sugerida: `Oi, tudo bem? Meu nome é ${sellerName}, sou da Alpha Vortex. Estava conhecendo a ${nome} e vi uma oportunidade bem legal de estruturar ${seg.oferta} para facilitar a chegada de novos clientes. Vocês já trabalham com site próprio hoje ou concentram o atendimento mais nas redes sociais e WhatsApp?`,
+    etapa_sugerida: step.stage,
+    estrategia: step.strategy,
+    resposta_sugerida: step.message,
     oferta_previa_gratuita: seg.ctaDemo,
-    proximo_passo: 'Descobrir situação atual e convidar para demonstração gratuita.',
+    proximo_passo: step.nextStep,
     provider: 'alpha-closer-local',
     model: 'closer-pro-playbook',
   };
@@ -472,18 +581,18 @@ export async function runAlphaCloserProReply(params: {
   } = params;
   const context = buildLeadContext(lead, conversations);
   const botHint = detectAutomatedMenu(clientReply);
+  const inboundCount = conversations.filter((c) => c.direction === 'inbound').length;
 
-  const pricingBlock = authorizedPricing?.trim()
-    ? `PREÇOS E CONDIÇÕES AUTORIZADOS PELA ALPHA VORTEX (use SOMENTE estes quando o cliente pedir valores objetivamente — NUNCA invente outros):\n${authorizedPricing.trim()}`
-    : `PREÇOS AUTORIZADOS: NENHUM preço foi autorizado para envio automático. Se o cliente pedir valores, explique que o investimento varia conforme o escopo, faça 1 pergunta de diagnóstico ou ofereça a demonstração gratuita — NUNCA invente valores.`;
+  const effectivePricing = authorizedPricing?.trim() || OFFICIAL_PRICING_TABLE;
+  const pricingBlock = `TABELA OFICIAL / PREÇOS AUTORIZADOS PELA ALPHA VORTEX (use SOMENTE estes valores quando o cliente pedir investimento/preço ou na Fase 5 — NUNCA invente outros valores ou condições):\n${effectivePricing}`;
 
   const trainingBlock = trainingNotes?.trim()
     ? `\nINSTRUÇÕES DE TREINAMENTO DO DONO DA CONTA (SIGA COM PRIORIDADE MÁXIMA):\n${trainingNotes.trim()}\n`
     : '';
 
-  const userPrompt = `Analise a nova mensagem recebida no WhatsApp e aja exatamente como o ALPHA CLOSER PRO (${sellerName}, representante comercial da ALPHA VORTEX).
+  const userPrompt = `Analise a nova mensagem recebida no WhatsApp e aja exatamente como o ALPHA CLOSER PRO (${sellerName}, representante comercial da ALPHA VORTEX), seguindo o FUNIL OBRIGATÓRIO DE QUALIFICAÇÃO X1 (Seção 14).
 
-MENSAGEM RECEBIDA AGORA DO CONTATO:
+MENSAGEM RECEBIDA AGORA DO CONTATO (interação do cliente nº ${inboundCount + 1}):
 "${clientReply.trim()}"
 
 ${botHint.isBot ? `SINAL DO DETECTOR: Esta mensagem tem fortes características de ATENDIMENTO AUTOMATIZADO / MENU ELETRÔNICO.${botHint.humanOptionNumber ? ` Opção numérica de atendente humano detectada: "${botHint.humanOptionNumber}".` : ''}\n` : ''}
@@ -492,6 +601,11 @@ ${context}
 
 ${pricingBlock}${trainingBlock}
 
+LEMBRETE DE EXECUÇÃO (Seção 14):
+- Leia o histórico acima para saber exatamente em qual pergunta da Fase 1 (1 a 5), Fase 2 (Dor 1 ou 2), Fase 3 (Transição para Modelo Pronto) ou Fase 5 (Conversão) você está.
+- Faça APENAS UMA pergunta por mensagem, conectada à resposta anterior, sem parecer interrogatório.
+- Nunca repita perguntas já respondidas. Se o cliente já quiser ver o modelo ou fechar, avance direto!
+
 Retorne EXATAMENTE este JSON (sem markdown):
 {
   "tipo_contato": "responsavel_empresa | atendimento_automatizado | contato_pessoal | empresa_sem_decisor",
@@ -499,10 +613,10 @@ Retorne EXATAMENTE este JSON (sem markdown):
   "deve_responder": true,
   "deve_encerrar_contato": false,
   "etapa_sugerida": "respondeu | interessado | reuniao_agendada | negociacao | fechado | perdido",
-  "estrategia": "Explicação breve da tática X1 / objeção / detecção de bot aplicada.",
-  "resposta_sugerida": "Mensagem curta, humana, natural em português brasileiro pronta para enviar agora no WhatsApp (máximo 1 pergunta por vez; se for bot com opção numérica clara para humano, pode mandar apenas o número ou pedido educado de transferência).",
-  "oferta_previa_gratuita": "Frase pronta oferecendo demonstração/modelo gratuito adaptado ao segmento (ou null se bot, recusa ou não aplicável).",
-  "proximo_passo": "Qual próximo passo buscar na jornada comercial."
+  "estrategia": "Explicação breve indicando qual fase/pergunta do Funil X1 (ou objeção/bot) foi aplicada.",
+  "resposta_sugerida": "Mensagem curta, humana, natural em português brasileiro pronta para enviar agora no WhatsApp (apenas 1 pergunta por vez).",
+  "oferta_previa_gratuita": "Frase pronta oferecendo o modelo pronto gratuito adaptado ao segmento (ou null se bot, recusa ou não aplicável).",
+  "proximo_passo": "Qual próxima pergunta ou etapa do funil buscar."
 }`;
 
   try {
@@ -541,6 +655,12 @@ Retorne EXATAMENTE este JSON (sem markdown):
     const e = err as Error & { code?: string };
     if (e.code === 'MISSING_API_KEY') throw err;
     console.warn(`[ALPHA CLOSER PRO] Fallback local ativado (${e.message?.slice(0, 120)})`);
-    return buildLocalAlphaCloserFallback(lead, clientReply, authorizedPricing, sellerName);
+    return buildLocalAlphaCloserFallback(
+      lead,
+      clientReply,
+      conversations,
+      authorizedPricing,
+      sellerName
+    );
   }
 }
