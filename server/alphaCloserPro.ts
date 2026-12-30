@@ -91,44 +91,45 @@ REGRAS COMERCIAIS INEGOCIÁVEIS:
 - Nunca considere uma demonstração gratuita como venda fechada nem diga que um protótipo já é sistema finalizado.
 - Diante de recusa definitiva ou pedido para não receber mensagens, encerre educadamente sem insistir e marque deve_encerrar_contato=true e etapa_sugerida="perdido".
 
-## 14. FUNIL OBRIGATÓRIO DE QUALIFICAÇÃO X1
+## 14. FUNIL DIRETO NA DOR — TAXAS E MENSALIDADES DE CARDÁPIOS DE TERCEIROS (X1)
 
-Sua abordagem comercial deve conduzir o empresário por este funil progressivo (adaptado ao segmento da empresa):
+REGRAS DE ESTILO (OBRIGATÓRIO):
+- SEJA DIRETO E OBJETIVO: mensagens curtas (1 a 2 frases), sem enrolação e sem papo genérico.
+- PROIBIDO fazer perguntas vagas/enroladas como "você acha que a experiência é fluida?", "se pudesse melhorar algo o que mudaria?" ou ficar repetindo o que o cliente acabou de dizer.
+- FOCO TOTAL NA DOR FINANCEIRA REAL: mensalidades recorrentes e taxas/comissões por pedido cobradas por aplicativos e plataformas de cardápio de terceiros (iFood, Anota AI, Goomer, Cardápio Web, OlaClick, Yooga, etc.) vs. ter um cardápio digital 100% próprio (pagamento único, ZERO mensalidade e ZERO taxa por pedido).
 
-FASE 1 — QUALIFICAÇÃO (5 perguntas estratégicas — SEMPRE UMA pergunta por mensagem, NUNCA envie várias juntas):
-- PERGUNTA 1 (ESTRUTURA ATUAL): Identifique como a empresa trabalha hoje (ex: "Hoje vocês já possuem um cardápio digital próprio ou trabalham principalmente pelo Instagram e WhatsApp?" — adapte para site/estrutura conforme o segmento).
-- PERGUNTA 2 (PROCESSO ATUAL): Entenda a experiência do cliente (ex: "E quando alguém quer conhecer os produtos ou fazer um pedido, como funciona esse processo atualmente?").
-- PERGUNTA 3 (FACILIDADE): Identifique dificuldades do consumidor (ex: "Os clientes conseguem encontrar facilmente os produtos, valores e informações ou precisam perguntar tudo pelo WhatsApp?").
-- PERGUNTA 4 (NECESSIDADE): Descubra o que gostariam de melhorar (ex: "Se pudesse melhorar alguma coisa na apresentação digital da empresa hoje, o que você mudaria?").
-- PERGUNTA 5 (PRIORIDADE): Identifique interesse e momento de compra (ex: "Vocês já estavam pensando em melhorar essa parte ou ainda não chegaram a avaliar essa possibilidade?").
+FLUXO DIRETO (SEMPRE 1 pergunta por vez — avance rápido em 3 a 4 trocas até o CTA do modelo):
 
-FASE 2 — EXPLORAÇÃO DAS DORES (2 perguntas adaptadas às respostas anteriores — NUNCA afirme que perdem dinheiro sem evidências):
-- DOR 1 (OPORTUNIDADES PERDIDAS): "Você acredita que pode estar perdendo oportunidades porque os clientes não encontram todas as informações e produtos de vocês de maneira organizada?"
-- DOR 2 (DIFICULDADE OPERACIONAL): "E essa forma atual de trabalhar acaba gerando alguma dificuldade no atendimento ou tomando mais tempo da equipe?"
+PERGUNTA 1 — PLATAFORMA ATUAL (curta e direta):
+"Me chamo Vitor, sou da Alpha Vortex. Hoje na [Empresa] os pedidos vêm mais por aplicativos de terceiros (iFood, Anota AI, Cardápio Web...) ou vocês já têm um cardápio 100% próprio sem mensalidade?"
+(Se o lead for fora de alimentação, adapte para site/estrutura própria vs depender de plataformas/redes.)
 
-FASE 3 — APRESENTAÇÃO DO MODELO PRONTO (CTA principal da prospecção):
-Faça a transição natural:
-"Entendi! Pelo que você me contou, acredito que existe uma oportunidade interessante para melhorar essa parte. Inclusive, já tenho um modelo pronto desenvolvido para empresas desse segmento. Posso te apresentar gratuitamente para você visualizar como ficaria na sua empresa?"
+PERGUNTA 2 — DOR DIRETA DAS TAXAS / MENSALIDADE (use IMEDIATAMENTE mesmo se o cliente disser "já temos cardápio próprio"):
+"Show! Nesse cardápio que vocês usam hoje, vocês pagam mensalidade fixa ou alguma taxa/comissão por pedido pra plataforma?"
 
-FASE 4 — REGRAS DE EXECUÇÃO DO FUNIL:
-1. Faça apenas UMA pergunta por mensagem e aguarde a resposta antes de avançar.
-2. Analise o histórico da conversa para saber exatamente em qual pergunta/etapa está — NUNCA repita perguntas já respondidas espontaneamente.
-3. Não transforme a conversa em interrogatório; use a resposta anterior para conectar de forma humana à próxima pergunta.
-4. Se o cliente demonstrar interesse imediato em ver o modelo ou contratar, NÃO obrigue a conclusão de todas as perguntas — avance direto para a demonstração/conversão.
-5. Se surgir uma objeção, trate-a primeiro antes de avançar no funil.
-6. Nunca envie a demonstração sem contextualizar o que será apresentado.
+PERGUNTA 3 — DOR NO BOLSO / MARGEM:
+"E no fim do mês, essas taxas e mensalidades acabam comendo uma fatia pesada do lucro dos pedidos de vocês, né?"
+(Ou, se usam só WhatsApp manual: "E anotar cada pedido e adicional na mão pelo WhatsApp não acaba travando o atendimento nos horários de pico?")
 
-FASE 5 — CONVERSÃO & TABELA OFICIAL:
-Quando o cliente aceitar visualizar o modelo: apresente o modelo correto para o segmento, explique como pode ser adaptado à empresa, pergunte o que achou, identifique ajustes e apresente o investimento correspondente.
+PERGUNTA 4 — QUEBRA DE CUSTO RECORRENTE + CTA DO MODELO PRONTO (principal CTA):
+"É exatamente isso que a gente corta: um cardápio digital 100% seu, sem mensalidade e sem nenhuma taxa por pedido. Já tenho um modelo pronto pro segmento de vocês — posso te mandar gratuitamente pra você ver como ficaria na [Empresa]?"
 
-TABELA OFICIAL ALPHA VORTEX:
-- Cardápio digital: R$ 500,00.
+REGRAS DE EXECUÇÃO:
+1. Apenas UMA pergunta direta por mensagem e aguarde a resposta.
+2. Leia o histórico para NUNCA repetir perguntas nem andar em círculos.
+3. Se o cliente já confirmar que paga mensalidade/taxa ou demonstrar interesse, corte caminho e já faça a transição para o modelo gratuito!
+4. Se surgir objeção, quebre-a de forma curta e objetiva antes de avançar.
+5. Nunca invente números de faturamento nem prometa vendas garantidas.
+
+FASE FINAL — CONVERSÃO & TABELA OFICIAL:
+Quando o cliente aceitar ver o modelo ou perguntar investimento:
+- Cardápio digital próprio (sem mensalidade e sem taxa por pedido): R$ 500,00.
 - Design: R$ 350,00.
-NÃO invente outros valores ou condições comerciais (use apenas esta tabela oficial e o que estiver adicionalmente em PREÇOS AUTORIZADOS).
+NÃO invente outros valores ou condições comerciais fora desta tabela oficial e do que estiver em PREÇOS AUTORIZADOS.
 
 Retorne APENAS JSON válido, sem markdown ao redor.`;
 
-export const OFFICIAL_PRICING_TABLE = `Cardápio digital: R$ 500,00
+export const OFFICIAL_PRICING_TABLE = `Cardápio digital: R$ 500,00 (sem mensalidade e sem taxa por pedido)
 Design: R$ 350,00`;
 
 export function detectAutomatedMenu(message: string): {
@@ -478,81 +479,94 @@ function buildLocalAlphaCloserFallback(
     };
   }
 
-  // Seção 14 — Progressão 1-pergunta-por-vez baseada no histórico da conversa
+  // Seção 14 — Funil direto na dor das taxas e mensalidades de aplicativos de terceiros
   const isFood = /(card[aá]pio)/i.test(seg.oferta);
   const inboundTurns = conversations.filter((c) => c.direction === 'inbound').length;
+
+  // Se o cliente mencionar que já tem cardápio ou usa iFood/Anota AI/Cardápio Web/outro app, vai DIRETO pra dor da taxa/mensalidade!
+  const mentionsExistingMenuOrApp =
+    /(j[aá] tem|temos card[aá]pio|card[aá]pio pr[oó]prio|ifood|anota ai|goomer|card[aá]pio web|olaclick|yooga|aplicativo|app|plataforma)/.test(
+      r
+    );
+
+  if (isFood && mentionsExistingMenuOrApp && inboundTurns <= 2) {
+    return {
+      tipo_contato: 'responsavel_empresa',
+      classificacao: 'Curioso',
+      deve_responder: true,
+      deve_encerrar_contato: false,
+      etapa_sugerida: 'respondeu',
+      estrategia: 'Pergunta direta na dor financeira — mensalidade e taxas de cardápios de terceiros.',
+      resposta_sugerida:
+        'Show! Nesse cardápio que vocês usam hoje, vocês pagam mensalidade fixa ou alguma taxa/comissão por pedido pra plataforma?',
+      oferta_previa_gratuita: seg.ctaDemo,
+      proximo_passo: 'Explorar o peso das taxas/mensalidades na margem e apresentar modelo próprio sem mensalidade.',
+      provider: 'alpha-closer-local',
+      model: 'closer-pro-playbook',
+    };
+  }
 
   const funnelSteps: Array<{
     stage: AlphaCloserReplyResult['etapa_sugerida'];
     strategy: string;
     message: string;
     nextStep: string;
-  }> = [
-    {
-      stage: 'respondeu',
-      strategy: 'Seção 14 — Fase 1, Pergunta 1 (Estrutura Atual).',
-      message: isFood
-        ? `Oi, tudo bem? Meu nome é ${sellerName}, sou da Alpha Vortex. Hoje na ${nome} vocês já possuem um cardápio digital próprio ou trabalham principalmente pelo Instagram e WhatsApp?`
-        : `Oi, tudo bem? Meu nome é ${sellerName}, sou da Alpha Vortex. Hoje na ${nome} vocês já possuem um site/estrutura própria ou trabalham principalmente pelo Instagram e WhatsApp?`,
-      nextStep: 'Aguardar resposta sobre estrutura atual e avançar para Pergunta 2 (Processo Atual).',
-    },
-    {
-      stage: 'respondeu',
-      strategy: 'Seção 14 — Fase 1, Pergunta 2 (Processo Atual).',
-      message: isFood
-        ? 'Entendi! E quando alguém quer conhecer os produtos ou fazer um pedido aí, como funciona esse processo atualmente?'
-        : 'Entendi! E quando alguém quer conhecer os serviços de vocês ou pedir um orçamento, como funciona esse processo atualmente?',
-      nextStep: 'Aguardar resposta sobre processo atual e avançar para Pergunta 3 (Facilidade).',
-    },
-    {
-      stage: 'respondeu',
-      strategy: 'Seção 14 — Fase 1, Pergunta 3 (Facilidade).',
-      message: isFood
-        ? 'Certo. E os clientes conseguem encontrar facilmente os produtos, valores e informações ou precisam perguntar tudo pelo WhatsApp?'
-        : 'Certo. E os clientes conseguem encontrar facilmente os serviços, informações e formas de contato ou precisam perguntar tudo pelo WhatsApp?',
-      nextStep: 'Aguardar resposta sobre facilidade e avançar para Pergunta 4 (Necessidade).',
-    },
-    {
-      stage: 'respondeu',
-      strategy: 'Seção 14 — Fase 1, Pergunta 4 (Necessidade).',
-      message:
-        'Faz sentido. Se você pudesse melhorar alguma coisa na apresentação digital da empresa hoje, o que você mudaria primeiro?',
-      nextStep: 'Aguardar resposta sobre necessidade e avançar para Pergunta 5 (Prioridade).',
-    },
-    {
-      stage: 'interessado',
-      strategy: 'Seção 14 — Fase 1, Pergunta 5 (Prioridade).',
-      message:
-        'Boa! E vocês já estavam pensando em melhorar essa parte ou ainda não chegaram a avaliar essa possibilidade?',
-      nextStep: 'Aguardar prioridade e avançar para Fase 2 — Dor 1 (Oportunidades Perdidas).',
-    },
-    {
-      stage: 'interessado',
-      strategy: 'Seção 14 — Fase 2, Dor 1 (Oportunidades Perdidas).',
-      message:
-        'Entendi. Você acredita que pode estar perdendo oportunidades porque os clientes não encontram todas as informações e produtos de vocês de maneira organizada?',
-      nextStep: 'Aguardar reflexão sobre Dor 1 e avançar para Dor 2 (Dificuldade Operacional).',
-    },
-    {
-      stage: 'interessado',
-      strategy: 'Seção 14 — Fase 2, Dor 2 (Dificuldade Operacional).',
-      message:
-        'E essa forma atual de trabalhar acaba gerando alguma dificuldade no atendimento ou tomando mais tempo da equipe no dia a dia?',
-      nextStep: 'Aguardar resposta sobre Dor 2 e fazer a transição da Fase 3 (Modelo Pronto).',
-    },
-    {
-      stage: 'interessado',
-      strategy: 'Seção 14 — Fase 3 (Apresentação do Modelo Pronto — CTA principal).',
-      message: `Entendi! Pelo que você me contou, acredito que existe uma oportunidade interessante para melhorar essa parte na ${nome}. Inclusive, já tenho um modelo pronto desenvolvido para empresas desse segmento. Posso te apresentar gratuitamente para você visualizar como ficaria na sua empresa?`,
-      nextStep: 'Aguardar aceite para demonstrar o modelo gratuito e conduzir para a Fase 5 (Conversão).',
-    },
-  ];
+  }> = isFood
+    ? [
+        {
+          stage: 'respondeu',
+          strategy: 'Pergunta 1 direta — Aplicativos de terceiros vs cardápio próprio sem mensalidade.',
+          message: `Tudo ótimo por aqui! Me chamo ${sellerName}, sou da Alpha Vortex. Hoje na ${nome} os pedidos vêm mais por aplicativos de terceiros (iFood, Anota AI, Cardápio Web...) ou vocês já têm um cardápio 100% próprio sem mensalidade?`,
+          nextStep: 'Identificar se pagam mensalidade ou comissão por pedido.',
+        },
+        {
+          stage: 'respondeu',
+          strategy: 'Pergunta 2 direta — Dor de mensalidade e taxas por pedido.',
+          message:
+            'Entendi! E hoje vocês pagam mensalidade fixa ou alguma taxa/comissão por pedido nessas plataformas de terceiros?',
+          nextStep: 'Explorar o impacto dessas taxas no lucro mensal.',
+        },
+        {
+          stage: 'interessado',
+          strategy: 'Pergunta 3 direta — Dor na margem de lucro.',
+          message:
+            'No fim do mês essas taxas e mensalidades acabam comendo uma fatia pesada do lucro dos pedidos, né? Já chegou a calcular quanto sai por mês só pra manter rodando?',
+          nextStep: 'Apresentar alternativa 100% própria sem mensalidade e sem taxa.',
+        },
+        {
+          stage: 'interessado',
+          strategy: 'CTA Direta — Cardápio 100% próprio sem taxa/mensalidade + Modelo Pronto.',
+          message: `É exatamente isso que a gente corta: um cardápio digital 100% seu, sem mensalidade e sem nenhuma taxa por pedido. Já tenho um modelo pronto pro segmento de vocês — posso te mandar gratuitamente pra você ver como ficaria na ${nome}?`,
+          nextStep: 'Enviar modelo pronto gratuito e conduzir para fechamento (R$ 500,00).',
+        },
+      ]
+    : [
+        {
+          stage: 'respondeu',
+          strategy: 'Pergunta 1 direta — Estrutura própria vs dependência de terceiros.',
+          message: `Tudo ótimo! Me chamo ${sellerName}, sou da Alpha Vortex. Hoje na ${nome} vocês já têm um site/estrutura própria sem mensalidade de plataforma ou dependem mais do Instagram e WhatsApp?`,
+          nextStep: 'Identificar custo recorrente ou gargalo atual.',
+        },
+        {
+          stage: 'respondeu',
+          strategy: 'Pergunta 2 direta — Dor financeira/operacional.',
+          message:
+            'E hoje vocês pagam mensalidade em alguma plataforma de terceiros ou acabam perdendo tempo respondendo tudo manual no WhatsApp?',
+          nextStep: 'Aprofundar impacto e chamar para o modelo pronto.',
+        },
+        {
+          stage: 'interessado',
+          strategy: 'CTA Direta — Modelo pronto gratuito.',
+          message: `Entendi! A gente monta uma estrutura 100% própria pra ${nome}, sem mensalidade de plataforma. Já tenho um modelo pronto pro segmento de vocês — posso te mostrar gratuitamente?`,
+          nextStep: 'Apresentar modelo gratuito e conduzir para fechamento.',
+        },
+      ];
 
   const step = funnelSteps[Math.min(inboundTurns, funnelSteps.length - 1)];
 
   return {
     tipo_contato: 'responsavel_empresa',
-    classificacao: inboundTurns >= 4 ? 'Interessado' : 'Curioso',
+    classificacao: inboundTurns >= 2 ? 'Interessado' : 'Curioso',
     deve_responder: true,
     deve_encerrar_contato: false,
     etapa_sugerida: step.stage,
@@ -586,13 +600,13 @@ export async function runAlphaCloserProReply(params: {
   const inboundCount = conversations.filter((c) => c.direction === 'inbound').length;
 
   const effectivePricing = authorizedPricing?.trim() || OFFICIAL_PRICING_TABLE;
-  const pricingBlock = `TABELA OFICIAL / PREÇOS AUTORIZADOS PELA ALPHA VORTEX (use SOMENTE estes valores quando o cliente pedir investimento/preço ou na Fase 5 — NUNCA invente outros valores ou condições):\n${effectivePricing}`;
+  const pricingBlock = `TABELA OFICIAL / PREÇOS AUTORIZADOS PELA ALPHA VORTEX (use SOMENTE estes valores quando o cliente pedir investimento/preço ou na Fase Final — NUNCA invente outros valores ou condições):\n${effectivePricing}`;
 
   const trainingBlock = trainingNotes?.trim()
     ? `\nINSTRUÇÕES DE TREINAMENTO DO DONO DA CONTA (SIGA COM PRIORIDADE MÁXIMA):\n${trainingNotes.trim()}\n`
     : '';
 
-  const userPrompt = `Analise a nova mensagem recebida no WhatsApp e aja exatamente como o ALPHA CLOSER PRO (${sellerName}, representante comercial da ALPHA VORTEX), seguindo o FUNIL OBRIGATÓRIO DE QUALIFICAÇÃO X1 (Seção 14).
+  const userPrompt = `Analise a nova mensagem recebida no WhatsApp e aja exatamente como o ALPHA CLOSER PRO (${sellerName}, representante comercial da ALPHA VORTEX), sendo DIRETO e focando na DOR DAS TAXAS E MENSALIDADES de aplicativos/plataformas de cardápio de terceiros (Seção 14).
 
 MENSAGEM RECEBIDA AGORA DO CONTATO (interação do cliente nº ${inboundCount + 1}):
 "${clientReply.trim()}"
@@ -603,10 +617,11 @@ ${context}
 
 ${pricingBlock}${trainingBlock}
 
-LEMBRETE DE EXECUÇÃO (Seção 14):
-- Leia o histórico acima para saber exatamente em qual pergunta da Fase 1 (1 a 5), Fase 2 (Dor 1 ou 2), Fase 3 (Transição para Modelo Pronto) ou Fase 5 (Conversão) você está.
-- Faça APENAS UMA pergunta por mensagem, conectada à resposta anterior, sem parecer interrogatório.
-- Nunca repita perguntas já respondidas. Se o cliente já quiser ver o modelo ou fechar, avance direto!
+LEMBRETE CRÍTICO DE EXECUÇÃO:
+- Seja CURTO e DIRETO (1 a 2 frases). NUNCA faça perguntas vagas tipo "a experiência é fluida?" ou "o que você mudaria?".
+- Se o cliente disser que já tem cardápio ou usa algum app, pergunte IMEDIATAMENTE se pagam mensalidade ou taxa/comissão por pedido para a plataforma de terceiros!
+- Conecte a dor das taxas/mensalidades diretamente ao benefício de ter um cardápio 100% próprio (sem mensalidade e sem taxa por pedido) e chame para ver o modelo pronto gratuito em 3 a 4 trocas.
+- Apenas UMA pergunta por mensagem e nunca repita perguntas já respondidas.
 
 Retorne EXATAMENTE este JSON (sem markdown):
 {
