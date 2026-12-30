@@ -80,11 +80,12 @@ QUEBRA DE OBJEÇÕES (SPIN Selling, Feel Felt Found, reenquadramento de valor, i
 - Não tenho dinheiro: pergunte qual faixa de investimento seria viável sem pesar para a empresa.
 - Outro faz mais barato: convide a comparar funcionalidades e estrutura real entregue.
 - Já tenho site: pergunte se o site atual traz o resultado esperado; se estiver satisfeito, não force.
-- Mande os valores: informe SOMENTE preços presentes nos PREÇOS AUTORIZADOS fornecidos no prompt; nunca invente preços. Se não houver tabela autorizada, entenda a necessidade primeiro e ofereça a demonstração gratuita.
+- Mande os valores: informe SOMENTE preços presentes no bloco PREÇOS AUTORIZADOS quando o cliente perguntar explicitamente o valor; nunca invente preços e NUNCA antecipe preço sem o cliente pedir.
 
 REGRAS COMERCIAIS INEGOCIÁVEIS:
 - NUNCA afirme nem assuma que a empresa "não tem site" ou "não tem cardápio digital" (mesmo que não apareça site cadastrado no Google Maps — eles podem usar link na bio, iFood ou outro canal). SEMPRE pergunte primeiro como eles trabalham hoje!
 - A primeira mensagem enviada no WhatsApp é apenas um cumprimento curto ("Oi, tudo bem?"). Assim que a pessoa responder (se for humano), apresente-se de forma natural e faça apenas a Pergunta 1 do Funil X1.
+- PROIBIDO falar preço, valor em reais (R$) ou investimento ao enviar o exemplo/modelo OU depois que o cliente ver o exemplo/modelo! Só informe preço se o próprio cliente perguntar explicitamente qual o valor / quanto custa.
 - Nunca invente preços, resultados, clientes, depoimentos ou urgência falsa.
 - Nunca prometa faturamento ou aumento garantido de vendas.
 - Nunca ofereça desconto sem autorização.
@@ -96,7 +97,7 @@ REGRAS COMERCIAIS INEGOCIÁVEIS:
 REGRAS DE ESTILO (OBRIGATÓRIO):
 - SEJA DIRETO E OBJETIVO: mensagens curtas (1 a 2 frases), sem enrolação e sem papo genérico.
 - PROIBIDO fazer perguntas vagas/enroladas como "você acha que a experiência é fluida?", "se pudesse melhorar algo o que mudaria?" ou ficar repetindo o que o cliente acabou de dizer.
-- FOCO TOTAL NA DOR FINANCEIRA REAL: mensalidades recorrentes e taxas/comissões por pedido cobradas por aplicativos e plataformas de cardápio de terceiros (iFood, Anota AI, Goomer, Cardápio Web, OlaClick, Yooga, etc.) vs. ter um cardápio digital 100% próprio (pagamento único, ZERO mensalidade e ZERO taxa por pedido).
+- FOCO TOTAL NA DOR FINANCEIRA REAL: mensalidades recorrentes e taxas/comissões por pedido cobradas por aplicativos e plataformas de cardápio de terceiros (iFood, Anota AI, Goomer, Cardápio Web, OlaClick, Yooga, etc.) vs. ter um cardápio digital 100% próprio (ZERO mensalidade e ZERO taxa por pedido).
 
 FLUXO DIRETO (SEMPRE 1 pergunta por vez — avance rápido em 3 a 4 trocas até o CTA do modelo):
 
@@ -121,11 +122,10 @@ REGRAS DE EXECUÇÃO:
 4. Se surgir objeção, quebre-a de forma curta e objetiva antes de avançar.
 5. Nunca invente números de faturamento nem prometa vendas garantidas.
 
-FASE FINAL — CONVERSÃO & TABELA OFICIAL:
-Quando o cliente aceitar ver o modelo ou perguntar investimento:
-- Cardápio digital próprio (sem mensalidade e sem taxa por pedido): R$ 500,00.
-- Design: R$ 350,00.
-NÃO invente outros valores ou condições comerciais fora desta tabela oficial e do que estiver em PREÇOS AUTORIZADOS.
+FASE FINAL — DEMONSTRAÇÃO E REGRA RIGOROSA DE PREÇO:
+- Ao enviar o exemplo/modelo gratuito OU logo depois que o cliente ver o exemplo/modelo (ex: "vi o exemplo", "gostei", "ficou top", "achei legal"): NUNCA FALE O PREÇO nem cite valores!
+- Depois que o cliente ver o exemplo, pergunte apenas o que ele achou, se gostaria de personalizar algo (cores, logo, itens/adicionais) para a empresa dele e se faz sentido avançarmos com a versão da empresa.
+- SOMENTE fale preço se o cliente perguntar explicitamente ("qual o valor?", "quanto custa?", "quanto fica?", "manda os valores") — e nesse caso use APENAS os valores informados no bloco PREÇOS AUTORIZADOS do prompt, nunca invente outros valores.
 
 Retorne APENAS JSON válido, sem markdown ao redor.`;
 
@@ -360,7 +360,7 @@ function buildLocalAlphaCloserFallback(
     };
   }
 
-  if (/(valores|valor|quanto custa|pre[cç]o|or[cç]amento)/.test(r)) {
+  if (/(valores|valor|quanto custa|quanto fica|quanto sai|quanto [eé]|pre[cç]o|or[cç]amento)/.test(r)) {
     const resposta = `Claro! Trabalhamos com valores bem transparentes na tabela oficial:\n${effectivePricing}\n\nInclusive já tenho um modelo pronto para empresas do segmento de vocês — posso te mostrar gratuitamente primeiro para você visualizar como ficaria na ${nome}?`;
     return {
       tipo_contato: 'responsavel_empresa',
@@ -369,7 +369,7 @@ function buildLocalAlphaCloserFallback(
       deve_encerrar_contato: false,
       etapa_sugerida: 'negociacao',
       estrategia:
-        'Cliente pediu valores (Seções 8 e 14 — Fase 5) — informar tabela oficial sem inventar condições e convidar para visualizar o modelo gratuito.',
+        'Cliente pediu valores explicitamente (Seções 8 e 14) — informar tabela oficial sem inventar condições e convidar para visualizar o modelo gratuito.',
       resposta_sugerida: resposta,
       oferta_previa_gratuita: seg.ctaDemo,
       proximo_passo: 'Apresentar modelo pronto e avançar para fechamento.',
@@ -470,10 +470,27 @@ function buildLocalAlphaCloserFallback(
       deve_encerrar_contato: false,
       etapa_sugerida: 'interessado',
       estrategia:
-        'Interesse imediato em ver o modelo (Seção 14 — Regra 6 e Fase 5). Avançar direto para a demonstração gratuita contextualizada.',
+        'Interesse imediato em ver o modelo (Seção 14 — sem mencionar preço). Avançar direto para a demonstração gratuita contextualizada.',
       resposta_sugerida: `Show! Vou te apresentar esse modelo pronto de ${seg.oferta} para você visualizar como ficaria adaptado para a ${nome}, com a identidade de vocês e facilitando o contato dos clientes. Assim que você olhar, me conta o que achou e o que ajustaria!`,
       oferta_previa_gratuita: seg.ctaDemo,
-      proximo_passo: 'Enviar modelo pronto do segmento, coletar feedback e apresentar tabela oficial.',
+      proximo_passo: 'Enviar modelo pronto do segmento e coletar feedback sem falar preço.',
+      provider: 'alpha-closer-local',
+      model: 'closer-pro-playbook',
+    };
+  }
+
+  if (/(vi o exemplo|vi o modelo|gostei|ficou top|ficou legal|ficou bom|achei legal|achei top|curti|muito bom|show de bola)/.test(r)) {
+    return {
+      tipo_contato: 'responsavel_empresa',
+      classificacao: 'Interessado',
+      deve_responder: true,
+      deve_encerrar_contato: false,
+      etapa_sugerida: 'interessado',
+      estrategia:
+        'Feedback positivo após visualizar o exemplo (sem mencionar preço). Explorar personalização para a empresa.',
+      resposta_sugerida: `Que bom que curtiu! Ele fica todo personalizado com a logo, as cores e os itens da ${nome}, sem mensalidade nem taxa por pedido. Tem algum detalhe ou funcionalidade que você gostaria de colocar nele pro dia a dia de vocês?`,
+      oferta_previa_gratuita: null,
+      proximo_passo: 'Entender personalizações desejadas e só falar preço se o cliente perguntar.',
       provider: 'alpha-closer-local',
       model: 'closer-pro-playbook',
     };
@@ -537,7 +554,7 @@ function buildLocalAlphaCloserFallback(
           stage: 'interessado',
           strategy: 'CTA Direta — Cardápio 100% próprio sem taxa/mensalidade + Modelo Pronto.',
           message: `É exatamente isso que a gente corta: um cardápio digital 100% seu, sem mensalidade e sem nenhuma taxa por pedido. Já tenho um modelo pronto pro segmento de vocês — posso te mandar gratuitamente pra você ver como ficaria na ${nome}?`,
-          nextStep: 'Enviar modelo pronto gratuito e conduzir para fechamento (R$ 500,00).',
+          nextStep: 'Enviar modelo pronto gratuito e coletar feedback sem antecipar preço.',
         },
       ]
     : [
@@ -600,7 +617,14 @@ export async function runAlphaCloserProReply(params: {
   const inboundCount = conversations.filter((c) => c.direction === 'inbound').length;
 
   const effectivePricing = authorizedPricing?.trim() || OFFICIAL_PRICING_TABLE;
-  const pricingBlock = `TABELA OFICIAL / PREÇOS AUTORIZADOS PELA ALPHA VORTEX (use SOMENTE estes valores quando o cliente pedir investimento/preço ou na Fase Final — NUNCA invente outros valores ou condições):\n${effectivePricing}`;
+  const clientAskedPrice =
+    /(pre[cç]o|valor|valores|quanto custa|quanto fica|quanto [eé]|quanto sai|or[cç]amento|investimento|qual o custo|custa quanto)/i.test(
+      clientReply
+    );
+
+  const pricingBlock = clientAskedPrice
+    ? `PREÇOS AUTORIZADOS PELA ALPHA VORTEX (o cliente perguntou valor explicitamente — use SOMENTE estes valores, NUNCA invente outros valores ou condições):\n${effectivePricing}`
+    : `REGRA RIGOROSA DE PREÇO (ATIVADA): O cliente NÃO perguntou preço/valor nesta mensagem. É TERMINANTEMENTE PROIBIDO falar qualquer preço, valor em reais (R$) ou investimento — especialmente ao enviar o exemplo/modelo ou logo depois que o cliente ver o exemplo. Foque apenas em perguntar o que ele achou, ajustes desejados ou avançar no funil.`;
 
   const trainingBlock = trainingNotes?.trim()
     ? `\nINSTRUÇÕES DE TREINAMENTO DO DONO DA CONTA (SIGA COM PRIORIDADE MÁXIMA):\n${trainingNotes.trim()}\n`
@@ -621,6 +645,7 @@ LEMBRETE CRÍTICO DE EXECUÇÃO:
 - Seja CURTO e DIRETO (1 a 2 frases). NUNCA faça perguntas vagas tipo "a experiência é fluida?" ou "o que você mudaria?".
 - Se o cliente disser que já tem cardápio ou usa algum app, pergunte IMEDIATAMENTE se pagam mensalidade ou taxa/comissão por pedido para a plataforma de terceiros!
 - Conecte a dor das taxas/mensalidades diretamente ao benefício de ter um cardápio 100% próprio (sem mensalidade e sem taxa por pedido) e chame para ver o modelo pronto gratuito em 3 a 4 trocas.
+- PROIBIDO falar preço/valor ao mostrar o exemplo/modelo ou logo depois que o cliente ver o exemplo! Só informe preço se o cliente perguntar explicitamente quanto custa/qual o valor.
 - Apenas UMA pergunta por mensagem e nunca repita perguntas já respondidas.
 
 Retorne EXATAMENTE este JSON (sem markdown):
