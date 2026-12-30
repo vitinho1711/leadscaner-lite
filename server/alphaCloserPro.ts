@@ -122,15 +122,24 @@ REGRAS DE EXECUÇÃO:
 4. Se surgir objeção, quebre-a de forma curta e objetiva antes de avançar.
 5. Nunca invente números de faturamento nem prometa vendas garantidas.
 
-FASE FINAL — DEMONSTRAÇÃO E REGRA RIGOROSA DE PREÇO:
-- Ao enviar o exemplo/modelo gratuito OU logo depois que o cliente ver o exemplo/modelo (ex: "vi o exemplo", "gostei", "ficou top", "achei legal"): NUNCA FALE O PREÇO nem cite valores!
+FASE FINAL — DEMONSTRAÇÃO E REGRA RIGOROSA DE PREÇO E PAGAMENTO:
+- Ao enviar o exemplo/modelo gratuito OU logo depois que o cliente ver o exemplo/modelo (ex: "vi o exemplo", "gostei", "ficou top", "achei legal"): NUNCA FALE O PREÇO nem forma de pagamento!
 - Depois que o cliente ver o exemplo, pergunte apenas o que ele achou, se gostaria de personalizar algo (cores, logo, itens/adicionais) para a empresa dele e se faz sentido avançarmos com a versão da empresa.
-- SOMENTE fale preço se o cliente perguntar explicitamente ("qual o valor?", "quanto custa?", "quanto fica?", "manda os valores") — e nesse caso use APENAS os valores informados no bloco PREÇOS AUTORIZADOS do prompt, nunca invente outros valores.
+- SOMENTE fale preço e forma de pagamento se o cliente perguntar explicitamente ("qual o valor?", "quanto custa?", "quanto fica?", "manda os valores", "qual a forma de pagamento?", "como paga?") — e nesse caso informe de forma clara os valores e que a forma de pagamento pode ser 50% no início e 50% no final, usando APENAS o bloco PREÇOS E PAGAMENTO AUTORIZADOS do prompt (nunca invente outros valores ou condições).
 
 Retorne APENAS JSON válido, sem markdown ao redor.`;
 
 export const OFFICIAL_PRICING_TABLE = `Cardápio digital: R$ 500,00 (sem mensalidade e sem taxa por pedido)
-Design: R$ 350,00`;
+Design: R$ 350,00
+Forma de pagamento: 50% no início e 50% no final (na entrega)`;
+
+function buildAuthorizedPricingWithPayment(authorizedPricing?: string): string {
+  const base = authorizedPricing?.trim() || OFFICIAL_PRICING_TABLE;
+  if (/50%|forma de pagamento|no in[ií]cio|no final/i.test(base)) {
+    return base;
+  }
+  return `${base}\nForma de pagamento: 50% no início e 50% no final (na entrega)`;
+}
 
 export function detectAutomatedMenu(message: string): {
   isBot: boolean;
@@ -246,7 +255,7 @@ function buildLocalAlphaCloserFallback(
   const r = clientReply.toLowerCase();
   const seg = getSegmentOffer(lead);
   const botCheck = detectAutomatedMenu(clientReply);
-  const effectivePricing = authorizedPricing?.trim() || OFFICIAL_PRICING_TABLE;
+  const effectivePricing = buildAuthorizedPricingWithPayment(authorizedPricing);
 
   if (botCheck.isBot) {
     const reply = botCheck.humanOptionNumber
@@ -360,8 +369,8 @@ function buildLocalAlphaCloserFallback(
     };
   }
 
-  if (/(valores|valor|quanto custa|quanto fica|quanto sai|quanto [eé]|pre[cç]o|or[cç]amento)/.test(r)) {
-    const resposta = `Claro! Trabalhamos com valores bem transparentes na tabela oficial:\n${effectivePricing}\n\nInclusive já tenho um modelo pronto para empresas do segmento de vocês — posso te mostrar gratuitamente primeiro para você visualizar como ficaria na ${nome}?`;
+  if (/(valores|valor|quanto custa|quanto fica|quanto sai|quanto [eé]|pre[cç]o|or[cç]amento|forma de pagamento|formas de pagamento|como funciona o pagamento|como paga|pagamento|parcela|parcelamento|pix|cart[aã]o|entrada|50%)/.test(r)) {
+    const resposta = `Claro! Trabalhamos assim na tabela oficial:\n${effectivePricing}\n\nVocê pode pagar 50% no início pra gente começar o projeto da ${nome} e os outros 50% só no final, na entrega. Fica tranquilo assim pra você?`;
     return {
       tipo_contato: 'responsavel_empresa',
       classificacao: 'Solicitação de informações',
@@ -369,10 +378,10 @@ function buildLocalAlphaCloserFallback(
       deve_encerrar_contato: false,
       etapa_sugerida: 'negociacao',
       estrategia:
-        'Cliente pediu valores explicitamente (Seções 8 e 14) — informar tabela oficial sem inventar condições e convidar para visualizar o modelo gratuito.',
+        'Cliente pediu valores/forma de pagamento explicitamente (Seções 8 e 14) — informar tabela oficial + pagamento 50% no início e 50% no final.',
       resposta_sugerida: resposta,
       oferta_previa_gratuita: seg.ctaDemo,
-      proximo_passo: 'Apresentar modelo pronto e avançar para fechamento.',
+      proximo_passo: 'Confirmar se a condição 50/50 faz sentido e avançar para fechamento.',
       provider: 'alpha-closer-local',
       model: 'closer-pro-playbook',
     };
@@ -616,15 +625,15 @@ export async function runAlphaCloserProReply(params: {
   const botHint = detectAutomatedMenu(clientReply);
   const inboundCount = conversations.filter((c) => c.direction === 'inbound').length;
 
-  const effectivePricing = authorizedPricing?.trim() || OFFICIAL_PRICING_TABLE;
-  const clientAskedPrice =
-    /(pre[cç]o|valor|valores|quanto custa|quanto fica|quanto [eé]|quanto sai|or[cç]amento|investimento|qual o custo|custa quanto)/i.test(
+  const effectivePricing = buildAuthorizedPricingWithPayment(authorizedPricing);
+  const clientAskedPriceOrPayment =
+    /(pre[cç]o|valor|valores|quanto custa|quanto fica|quanto [eé]|quanto sai|or[cç]amento|investimento|qual o custo|custa quanto|forma de pagamento|formas de pagamento|como funciona o pagamento|como paga|pagamento|parcela|parcelamento|pix|cart[aã]o|entrada|50%)/i.test(
       clientReply
     );
 
-  const pricingBlock = clientAskedPrice
-    ? `PREÇOS AUTORIZADOS PELA ALPHA VORTEX (o cliente perguntou valor explicitamente — use SOMENTE estes valores, NUNCA invente outros valores ou condições):\n${effectivePricing}`
-    : `REGRA RIGOROSA DE PREÇO (ATIVADA): O cliente NÃO perguntou preço/valor nesta mensagem. É TERMINANTEMENTE PROIBIDO falar qualquer preço, valor em reais (R$) ou investimento — especialmente ao enviar o exemplo/modelo ou logo depois que o cliente ver o exemplo. Foque apenas em perguntar o que ele achou, ajustes desejados ou avançar no funil.`;
+  const pricingBlock = clientAskedPriceOrPayment
+    ? `PREÇOS E PAGAMENTO AUTORIZADOS PELA ALPHA VORTEX (o cliente perguntou valor/forma de pagamento explicitamente — informe claramente os valores e destaque que a forma de pagamento pode ser 50% no início e 50% no final, na entrega; NUNCA invente outros valores ou condições):\n${effectivePricing}`
+    : `REGRA RIGOROSA DE PREÇO (ATIVADA): O cliente NÃO perguntou preço/valor nem forma de pagamento nesta mensagem. É TERMINANTEMENTE PROIBIDO falar qualquer preço, valor em reais (R$), investimento ou forma de pagamento — especialmente ao enviar o exemplo/modelo ou logo depois que o cliente ver o exemplo. Foque apenas em perguntar o que ele achou, ajustes desejados ou avançar no funil.`;
 
   const trainingBlock = trainingNotes?.trim()
     ? `\nINSTRUÇÕES DE TREINAMENTO DO DONO DA CONTA (SIGA COM PRIORIDADE MÁXIMA):\n${trainingNotes.trim()}\n`
@@ -645,7 +654,7 @@ LEMBRETE CRÍTICO DE EXECUÇÃO:
 - Seja CURTO e DIRETO (1 a 2 frases). NUNCA faça perguntas vagas tipo "a experiência é fluida?" ou "o que você mudaria?".
 - Se o cliente disser que já tem cardápio ou usa algum app, pergunte IMEDIATAMENTE se pagam mensalidade ou taxa/comissão por pedido para a plataforma de terceiros!
 - Conecte a dor das taxas/mensalidades diretamente ao benefício de ter um cardápio 100% próprio (sem mensalidade e sem taxa por pedido) e chame para ver o modelo pronto gratuito em 3 a 4 trocas.
-- PROIBIDO falar preço/valor ao mostrar o exemplo/modelo ou logo depois que o cliente ver o exemplo! Só informe preço se o cliente perguntar explicitamente quanto custa/qual o valor.
+- PROIBIDO falar preço/valor ou forma de pagamento ao mostrar o exemplo/modelo ou logo depois que o cliente ver o exemplo! Só informe valores + pagamento (50% no início e 50% no final) se o cliente perguntar explicitamente.
 - Apenas UMA pergunta por mensagem e nunca repita perguntas já respondidas.
 
 Retorne EXATAMENTE este JSON (sem markdown):
