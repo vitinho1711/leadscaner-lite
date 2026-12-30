@@ -205,7 +205,15 @@ export interface GeneratedOutreachBundle {
   };
 }
 
+export type CloserContactType =
+  | 'responsavel_empresa'
+  | 'atendimento_automatizado'
+  | 'contato_pessoal'
+  | 'empresa_sem_decisor';
+
 export interface AlphaReplyAnalysis {
+  tipo_contato?: CloserContactType;
+  deve_responder?: boolean;
   classificacao:
     | 'Interessado'
     | 'Curioso'
@@ -224,6 +232,48 @@ export interface AlphaReplyAnalysis {
   proximo_passo: string;
   provider: string;
   model: string;
+}
+
+export interface AlphaCloserConfig {
+  enabled: boolean;
+  sellerName: string;
+  authorizedPricing: string;
+  onlyApproachedLeads: boolean;
+  autoUpdateCrmStage: boolean;
+}
+
+export interface CloserActivityLog {
+  id: string;
+  timestamp: string;
+  action:
+    | 'replied'
+    | 'bot_transfer'
+    | 'closed_optout'
+    | 'ignored_personal'
+    | 'ignored_stage'
+    | 'paused_bot_loop'
+    | 'error';
+  companyName: string | null;
+  phoneMasked: string;
+  contactType: CloserContactType | 'desconhecido';
+  classification: string | null;
+  incomingPreview: string;
+  replyPreview: string | null;
+  suggestedStage: string | null;
+  note?: string;
+}
+
+export interface AlphaCloserStatus {
+  config: AlphaCloserConfig;
+  stats: {
+    repliedCount: number;
+    botTransferCount: number;
+    ignoredPersonalCount: number;
+    closedOptOutCount: number;
+  };
+  syncedLeadsCount: number;
+  cloudCrmLookupEnabled: boolean;
+  logs: CloserActivityLog[];
 }
 
 export interface IntegrationsStatus {

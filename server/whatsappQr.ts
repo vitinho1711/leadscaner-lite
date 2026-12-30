@@ -12,6 +12,11 @@ import {
   hasPersistedWhatsAppSession,
   isCloudSessionPersistenceEnabled,
 } from './whatsappAuthStore.ts';
+import {
+  handleIncomingWhatsAppMessage,
+  loadAlphaCloserConfig,
+  registerCloserReplySender,
+} from './whatsappCloserAgent.ts';
 
 export type WhatsAppQrStateStatus = 'disconnected' | 'connecting' | 'qr' | 'connected';
 
@@ -80,8 +85,49 @@ export function isWhatsAppQrConnected(): boolean {
   return state.status === 'connected' && activeSocket !== null;
 }
 
+registerCloserReplySender(async (jid: string, text: string) => {
+  if (!activeSocket || state.status !== 'connected') {
+    throw new Error('WhatsApp desconectado ao tentar responder lead.');
+  }
+  try {
+    await activeSocket.sendPresenceUpdate('composing', jid);
+    const delayMs = Math.min(4_000, Math.max(1_500, Math.round(text.length * 18)));
+    await new Promise((r) => setTimeout(r, delayMs));
+  } catch {
+    // ignore presence error
+  }
+  await activeSocket.sendMessage(jid, { text });
+  try {
+    await activeSocket.sendPresenceUpdate('paused', jid);
+  } catch {
+    // ignore presence error
+  }
+});
+
+function extractIncomingText(rawMessage: unknown): string {
+  const m = rawMessage as Record<string, unknown> | null | undefined;
+  if (!m) return '';
+  if (typeof m.conversation === 'string') return m.conversation;
+  const ext = m.extendedTextMessage as { text?: string } | undefined;
+  if (ext?.text) return ext.text;
+  const img = m.imageMessage as { caption?: string } | undefined;
+  if (img?.caption) return img.caption;
+  const vid = m.videoMessage as { caption?: string } | undefined;
+  if (vid?.caption) return vid.caption;
+  const btn = m.buttonsResponseMessage as { selectedDisplayText?: string } | undefined;
+  if (btn?.selectedDisplayText) return btn.selectedDisplayText;
+  const list = m.listResponseMessage as { title?: string } | undefined;
+  if (list?.title) return list.title;
+  const eph = m.ephemeralMessage as { message?: unknown } | undefined;
+  if (eph?.message) return extractIncomingText(eph.message);
+  const viewOnce = m.viewOnceMessage as { message?: unknown } | undefined;
+  if (viewOnce?.message) return extractIncomingText(viewOnce.message);
+  return '';
+}
+
 export async function autoRestoreWhatsAppSession(): Promise<void> {
   try {
+    await loadAlphaCloserConfig();
     const exists = await hasPersistedWhatsAppSession();
     if (!exists) return;
     console.log('[WhatsApp] Sessão salva encontrada — reconectando automaticamente...');
@@ -148,6 +194,28 @@ export async function connectWhatsAppQr(): Promise<WhatsAppQrStatus> {
         await saveCreds();
       } catch {
         // ignore transient save error
+      }
+    });
+
+    sock.ev.on('messages.upsert', ({ messages, type }) => {
+      if (type !== 'notify') return;
+      for (const msg of messages) {
+        if (!msg.message || msg.key.fromMe) continue;
+        const remoteJid = msg.key.remoteJid || '';
+        if (!remoteJid) continue;
+        const altJid = (msg.key as { remoteJidAlt?: string }).remoteJidAlt || '';
+        const phoneSource = altJid.includes('@s.whatsapp.net') ? altJid : remoteJid;
+        const senderPhone = phoneSource.split('@')[0].split(':')[0].replace(/\D/g, '');
+        if (!senderPhone) continue;
+
+        const text = extractIncomingText(msg.message);
+        if (!text.trim()) continue;
+
+        handleIncomingWhatsAppMessage({
+          jid: remoteJid,
+          senderPhone,
+          text,
+        });
       }
     });
 

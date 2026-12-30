@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Award,
+  Bot,
   Check,
   CheckCircle2,
   Copy,
@@ -20,15 +21,18 @@ import {
   Unplug,
   Zap,
 } from 'lucide-react';
+import { AlphaCloserPanel } from '../components/whatsapp/AlphaCloserPanel';
 import { useApp } from '../context/AppContext';
 import {
   analyzeClientReply,
   ApiError,
   connectWhatsAppQrApi,
   disconnectWhatsAppQrApi,
+  fetchAlphaCloserStatus,
   fetchWhatsAppQrStatus,
   generateAiOutreach,
   sendWhatsAppMessageApi,
+  syncLeadsForCloserApi,
   type WhatsAppQrStatus,
 } from '../lib/api';
 import { STAGE_MAP } from '../lib/constants';
@@ -48,17 +52,17 @@ import type { AlphaReplyAnalysis, GeneratedOutreachBundle, Lead } from '../types
 
 const QUICK_OBJECTIONS = [
   'Está caro',
-  'Não tenho interesse',
-  'Já tenho site',
-  'Já tenho sistema',
-  'Já trabalho com outra empresa',
+  'Já tenho Instagram',
+  'Não preciso',
   'Vou pensar',
-  'Preciso falar com meu sócio',
-  'Não tenho orçamento',
-  'Manda uma apresentação',
+  'Não tenho dinheiro',
+  'Outro faz mais barato',
+  'Já tenho site',
+  'Mande os valores',
   'Como funciona?',
-  'Qual o valor?',
-  'Não preciso disso agora',
+  'Não tenho interesse',
+  'Preciso falar com meu sócio',
+  'Olá, seja bem-vindo! Digite 1 para vendas ou 2 para falar com atendente',
 ];
 
 interface QueueEntry {
@@ -88,7 +92,30 @@ export const WhatsAppAutoPage: React.FC = () => {
     showToast,
   } = useApp();
 
-  const [tab, setTab] = useState<'queue' | 'objections'>('queue');
+  const [tab, setTab] = useState<'queue' | 'closer' | 'objections'>('queue');
+  const [closerEnabled, setCloserEnabled] = useState(false);
+  const [closerPricing, setCloserPricing] = useState('');
+  const [closerSellerName, setCloserSellerName] = useState('Vitor');
+
+  useEffect(() => {
+    fetchAlphaCloserStatus()
+      .then((st) => {
+        setCloserEnabled(st.config.enabled);
+        setCloserPricing(st.config.authorizedPricing || '');
+        setCloserSellerName(st.config.sellerName || 'Vitor');
+      })
+      .catch(() => {
+        // ignore offline check
+      });
+  }, [tab]);
+
+  useEffect(() => {
+    if (leads.length > 0) {
+      syncLeadsForCloserApi(leads).catch(() => {
+        // ignore sync error
+      });
+    }
+  }, [leads]);
 
   // WhatsApp QR Code session state
   const [qrState, setQrState] = useState<WhatsAppQrStatus>({
@@ -687,6 +714,8 @@ export const WhatsAppAutoPage: React.FC = () => {
         lead: replyLead,
         clientReply: textToAnalyze,
         conversations: leadConvs,
+        authorizedPricing: closerPricing,
+        sellerName: closerSellerName,
       });
       setReplyAnalysis(res);
       setEditedReply(res.resposta_sugerida);
@@ -757,12 +786,12 @@ export const WhatsAppAutoPage: React.FC = () => {
               WhatsApp Auto — ALPHA VORTEX
             </h1>
             <span className="px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider rounded border border-[#C5A46D]/40 bg-[#C5A46D]/12 text-[#E5C996]">
-              ALPHA PROSPECT AI
+              ALPHA CLOSER PRO
             </span>
           </div>
           <p className="text-sm text-[#9299A3] mt-1">
-            Gere abordagens personalizadas em lote com pontuação 0–100 e dispare no WhatsApp (Cloud
-            API oficial automática ou fila assistida em 1 clique).
+            Disparo automático no WhatsApp + Agente X1 ALPHA CLOSER PRO que atende leads, identifica
+            bots e quebra objeções.
           </p>
         </div>
 
@@ -798,6 +827,23 @@ export const WhatsAppAutoPage: React.FC = () => {
         >
           <Zap className="h-3.5 w-3.5" />
           Fila de Abordagem WhatsApp
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab('closer')}
+          className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-medium transition-colors ${
+            tab === 'closer'
+              ? 'bg-[#C5A46D] text-[#090A0C] font-semibold'
+              : 'border border-[#262A30] bg-[#14161A] text-[#9299A3] hover:text-[#F5F5F5]'
+          }`}
+        >
+          <Bot className="h-3.5 w-3.5" />
+          Agente Closer X1 (Automático)
+          <span
+            className={`h-1.5 w-1.5 rounded-full ${
+              closerEnabled ? 'bg-[#4BA36E] animate-pulse' : 'bg-[#68707C]'
+            }`}
+          />
         </button>
         <button
           type="button"
@@ -1445,17 +1491,33 @@ export const WhatsAppAutoPage: React.FC = () => {
         </div>
       )}
 
-      {/* TAB 2: REPLY & OBJECTION INTELLIGENCE (Sections 8, 9, 10) */}
+      {/* TAB 2: ALPHA CLOSER PRO — AGENTE AUTOMÁTICO WHATSAPP */}
+      {tab === 'closer' && (
+        <AlphaCloserPanel
+          leads={leads}
+          whatsappConnected={qrState.status === 'connected'}
+          onConfigChange={(pricing, seller) => {
+            setCloserPricing(pricing);
+            setCloserSellerName(seller);
+            fetchAlphaCloserStatus()
+              .then((st) => setCloserEnabled(st.config.enabled))
+              .catch(() => {});
+          }}
+          showToast={showToast}
+        />
+      )}
+
+      {/* TAB 3: REPLY & OBJECTION INTELLIGENCE (ALPHA CLOSER PRO) */}
       {tab === 'objections' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           <div className="lg:col-span-5 rounded-xl border border-[#262A30] bg-[#14161A] p-5 space-y-4">
             <div>
               <h2 className="text-sm font-semibold text-[#F5F5F5]">
-                Inteligência de Conversação & Objeções
+                ALPHA CLOSER PRO — Objeções & Bots
               </h2>
               <p className="text-xs text-[#9299A3] mt-1">
-                Cole o que o empresário respondeu no WhatsApp ou clique em uma das 12 objeções para
-                receber a classificação e a resposta consultiva ALPHA VORTEX.
+                Cole a mensagem recebida no WhatsApp (ou clique em uma objeção/menu automático) para
+                receber a resposta X1 no padrão ALPHA CLOSER PRO usando seus preços autorizados.
               </p>
             </div>
 
@@ -1479,7 +1541,7 @@ export const WhatsAppAutoPage: React.FC = () => {
 
             <div>
               <label className="block text-xs text-[#9299A3] mb-1.5">
-                12 objeções rápidas (clique para gerar)
+                Objeções & testes rápidos (clique para gerar)
               </label>
               <div className="flex flex-wrap gap-1.5">
                 {QUICK_OBJECTIONS.map((obj) => (
@@ -1490,7 +1552,7 @@ export const WhatsAppAutoPage: React.FC = () => {
                     onClick={() => void handleAnalyzeReply(obj)}
                     className="px-2.5 py-1 text-[11px] rounded-md border border-[#262A30] bg-[#090A0C] text-[#9299A3] hover:text-[#F5F5F5] hover:border-[#C5A46D]/50 transition-colors"
                   >
-                    {obj}
+                    {obj.length > 36 ? `${obj.slice(0, 34)}…` : obj}
                   </button>
                 ))}
               </div>
@@ -1518,12 +1580,12 @@ export const WhatsAppAutoPage: React.FC = () => {
               {analyzingReply ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  Analisando resposta...
+                  ALPHA CLOSER analisando...
                 </>
               ) : (
                 <>
                   <Sparkles className="h-4 w-4" />
-                  Analisar e gerar resposta ALPHA AI
+                  Analisar e gerar resposta ALPHA CLOSER PRO
                 </>
               )}
             </button>
@@ -1537,9 +1599,8 @@ export const WhatsAppAutoPage: React.FC = () => {
                   Aguardando resposta ou objeção do cliente
                 </p>
                 <p className="text-xs text-[#9299A3] mt-1 max-w-md">
-                  O ALPHA PROSPECT AI classifica a intenção em 9 categorias, sugere uma resposta
-                  consultiva (1 pergunta por vez) e prepara a oferta de prévia gratuita quando
-                  houver abertura.
+                  O ALPHA CLOSER PRO identifica se é responsável, bot/menu automático ou contato
+                  pessoal, aplica quebra de objeções X1 e usa seus preços autorizados.
                 </p>
               </div>
             ) : (
@@ -1556,6 +1617,17 @@ export const WhatsAppAutoPage: React.FC = () => {
                     >
                       {replyAnalysis.classificacao}
                     </span>
+                    {replyAnalysis.tipo_contato && (
+                      <span className="px-2 py-0.5 text-[11px] font-medium rounded-md border border-[#262A30] bg-[#090A0C] text-[#9299A3]">
+                        {replyAnalysis.tipo_contato === 'atendimento_automatizado'
+                          ? 'Bot / Menu Automático'
+                          : replyAnalysis.tipo_contato === 'contato_pessoal'
+                            ? 'Contato Pessoal'
+                            : replyAnalysis.tipo_contato === 'empresa_sem_decisor'
+                              ? 'Atendente (sem decisão)'
+                              : 'Responsável / Empresa'}
+                      </span>
+                    )}
                   </div>
                   <span className="text-xs text-[#9299A3]">
                     Etapa sugerida:{' '}

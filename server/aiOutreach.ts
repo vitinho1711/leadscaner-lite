@@ -1,4 +1,4 @@
-interface LeadPayload {
+export interface LeadPayload {
   company_name: string;
   contact_name?: string | null;
   niche?: string | null;
@@ -18,7 +18,7 @@ interface LeadPayload {
   status?: string;
 }
 
-interface ConversationItem {
+export interface ConversationItem {
   channel: string;
   direction: 'outbound' | 'inbound';
   message: string;
@@ -69,7 +69,7 @@ REGRAS INEGOCIÁVEIS:
 
 Retorne APENAS JSON válido, sem markdown ao redor.`;
 
-function buildLeadContext(lead: LeadPayload, conversations: ConversationItem[] = []): string {
+export function buildLeadContext(lead: LeadPayload, conversations: ConversationItem[] = []): string {
   const lines = [
     `Empresa: ${lead.company_name}`,
     lead.contact_name ? `Responsável: ${lead.contact_name}` : null,
@@ -91,7 +91,7 @@ function buildLeadContext(lead: LeadPayload, conversations: ConversationItem[] =
 
   if (conversations.length > 0) {
     lines.push('\nHistórico recente de conversas:');
-    for (const item of conversations.slice(0, 10)) {
+    for (const item of conversations.slice(0, 12)) {
       const dir = item.direction === 'outbound' ? 'ALPHA VORTEX enviou' : 'Cliente respondeu';
       lines.push(`- [${dir} via ${item.channel}]: ${item.message}`);
     }
@@ -111,7 +111,7 @@ function countWords(text: string): number {
     .filter(Boolean).length;
 }
 
-function extractJson(raw: string): Record<string, unknown> {
+export function extractJson(raw: string): Record<string, unknown> {
   const cleaned = raw
     .trim()
     .replace(/^```json\s*/i, '')
@@ -133,7 +133,8 @@ function extractJson(raw: string): Record<string, unknown> {
 async function callOpenAI(
   apiKey: string,
   model: string,
-  userPrompt: string
+  userPrompt: string,
+  systemPrompt = ALPHA_VORTEX_SYSTEM_PROMPT
 ): Promise<{ text: string; provider: string; model: string }> {
   const response = await fetch('https://api.openai.com/v1/chat/completions', {
     method: 'POST',
@@ -146,7 +147,7 @@ async function callOpenAI(
       temperature: 0.75,
       response_format: { type: 'json_object' },
       messages: [
-        { role: 'system', content: ALPHA_VORTEX_SYSTEM_PROMPT },
+        { role: 'system', content: systemPrompt },
         { role: 'user', content: userPrompt },
       ],
     }),
@@ -201,7 +202,8 @@ function isQuotaOrTransientError(status: number, message = ''): boolean {
 async function callGeminiSingle(
   apiKey: string,
   model: string,
-  userPrompt: string
+  userPrompt: string,
+  systemPrompt = ALPHA_VORTEX_SYSTEM_PROMPT
 ): Promise<{ ok: boolean; status: number; text?: string; errorMessage?: string }> {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
     model
@@ -213,7 +215,7 @@ async function callGeminiSingle(
         contents: [
           {
             role: 'user',
-            parts: [{ text: `${ALPHA_VORTEX_SYSTEM_PROMPT}\n\n${userPrompt}` }],
+            parts: [{ text: `${systemPrompt}\n\n${userPrompt}` }],
           },
         ],
         generationConfig: {
@@ -222,7 +224,7 @@ async function callGeminiSingle(
       }
     : {
         systemInstruction: {
-          parts: [{ text: ALPHA_VORTEX_SYSTEM_PROMPT }],
+          parts: [{ text: systemPrompt }],
         },
         contents: [
           {
@@ -275,7 +277,8 @@ async function callGeminiSingle(
 async function callGemini(
   apiKey: string,
   model: string,
-  userPrompt: string
+  userPrompt: string,
+  systemPrompt = ALPHA_VORTEX_SYSTEM_PROMPT
 ): Promise<{ text: string; provider: string; model: string }> {
   const candidates = Array.from(new Set([model, ...GEMINI_FALLBACK_MODELS]));
   const now = Date.now();
@@ -288,7 +291,7 @@ async function callGemini(
       continue;
     }
 
-    const result = await callGeminiSingle(apiKey, candidate, userPrompt);
+    const result = await callGeminiSingle(apiKey, candidate, userPrompt, systemPrompt);
     if (result.ok && result.text) {
       modelCooldownUntil.delete(candidate);
       return { text: result.text, provider: 'gemini', model: candidate };
@@ -317,7 +320,10 @@ async function callGemini(
   });
 }
 
-async function runLlm(userPrompt: string): Promise<{ text: string; provider: string; model: string }> {
+export async function runLlm(
+  userPrompt: string,
+  systemPrompt = ALPHA_VORTEX_SYSTEM_PROMPT
+): Promise<{ text: string; provider: string; model: string }> {
   const preferred = (process.env.AI_PROVIDER || '').toLowerCase();
   const openaiKey = process.env.OPENAI_API_KEY?.trim();
   const geminiKey = process.env.GEMINI_API_KEY?.trim();
@@ -346,13 +352,13 @@ async function runLlm(userPrompt: string): Promise<{ text: string; provider: str
   for (const prov of order) {
     if (prov === 'gemini' && geminiKey) {
       try {
-        return await callGemini(geminiKey, geminiModel, userPrompt);
+        return await callGemini(geminiKey, geminiModel, userPrompt, systemPrompt);
       } catch (err) {
         lastErr = err;
       }
     } else if (prov === 'openai' && openaiKey) {
       try {
-        return await callOpenAI(openaiKey, openaiModel, userPrompt);
+        return await callOpenAI(openaiKey, openaiModel, userPrompt, systemPrompt);
       } catch (err) {
         lastErr = err;
       }

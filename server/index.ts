@@ -3,14 +3,20 @@ import path from 'node:path';
 import cors from 'cors';
 import express from 'express';
 import {
-  analyzeReplyAndSuggestResponse,
   generateContextualFollowUp,
   generateFullOutreach,
 } from './aiOutreach.ts';
+import { runAlphaCloserProReply } from './alphaCloserPro.ts';
 import { getIntegrationsStatus, loadEnv, saveEnvKeys } from './envStore.ts';
 import { searchGooglePlaces } from './googlePlaces.ts';
 import { lookupInstagramBusinessProfile } from './instagramApi.ts';
 import { sendWhatsAppCloudMessage } from './whatsappApi.ts';
+import {
+  getAlphaCloserStatus,
+  loadAlphaCloserConfig,
+  syncLeadsForCloser,
+  updateAlphaCloserConfig,
+} from './whatsappCloserAgent.ts';
 import {
   autoRestoreWhatsAppSession,
   connectWhatsAppQr,
@@ -187,10 +193,10 @@ app.post('/api/ai/generate-outreach', async (req, res) => {
   }
 });
 
-// ALPHA VORTEX — Inteligência de Conversação & Quebra de Objeções
+// ALPHA CLOSER PRO — Inteligência de Conversação X1, Detecção de Bots & Quebra de Objeções
 app.post('/api/ai/reply-assistant', async (req, res) => {
   try {
-    const { lead, clientReply, conversations } = req.body as {
+    const { lead, clientReply, conversations, authorizedPricing, sellerName } = req.body as {
       lead?: Record<string, unknown>;
       clientReply?: string;
       conversations?: Array<{
@@ -199,6 +205,8 @@ app.post('/api/ai/reply-assistant', async (req, res) => {
         message: string;
         sent_at: string;
       }>;
+      authorizedPricing?: string;
+      sellerName?: string;
     };
 
     if (!lead || !lead.company_name) {
@@ -210,11 +218,15 @@ app.post('/api/ai/reply-assistant', async (req, res) => {
       return;
     }
 
-    const result = await analyzeReplyAndSuggestResponse(
-      lead as unknown as Parameters<typeof analyzeReplyAndSuggestResponse>[0],
+    const savedCfg = await loadAlphaCloserConfig();
+    const result = await runAlphaCloserProReply({
+      lead: lead as unknown as Parameters<typeof runAlphaCloserProReply>[0]['lead'],
       clientReply,
-      conversations || []
-    );
+      conversations: conversations || [],
+      authorizedPricing:
+        authorizedPricing !== undefined ? authorizedPricing : savedCfg.authorizedPricing,
+      sellerName: sellerName?.trim() || savedCfg.sellerName || 'Vitor',
+    });
     res.json(result);
   } catch (error) {
     const err = error as Error & { code?: string };
@@ -227,9 +239,50 @@ app.post('/api/ai/reply-assistant', async (req, res) => {
       return;
     }
     res.status(502).json({
-      error: err.message || 'Falha ao analisar resposta com ALPHA PROSPECT AI.',
+      error: err.message || 'Falha ao analisar resposta com ALPHA CLOSER PRO.',
     });
   }
+});
+
+// ALPHA CLOSER PRO — Agente Automático WhatsApp (status, configuração e sincronização de leads)
+app.get('/api/whatsapp/closer/status', async (_req, res) => {
+  try {
+    const status = await getAlphaCloserStatus();
+    res.json(status);
+  } catch (error) {
+    res.status(500).json({
+      error: error instanceof Error ? error.message : 'Erro ao consultar status do ALPHA CLOSER PRO.',
+    });
+  }
+});
+
+app.post('/api/whatsapp/closer/config', async (req, res) => {
+  try {
+    const patch = req.body as Partial<{
+      enabled: boolean;
+      sellerName: string;
+      authorizedPricing: string;
+      onlyApproachedLeads: boolean;
+      autoUpdateCrmStage: boolean;
+    }>;
+    await updateAlphaCloserConfig(patch);
+    const status = await getAlphaCloserStatus();
+    res.json(status);
+  } catch (error) {
+    res.status(500).json({
+      error: error instanceof Error ? error.message : 'Erro ao salvar configuração do ALPHA CLOSER PRO.',
+    });
+  }
+});
+
+app.post('/api/whatsapp/closer/sync-leads', (req, res) => {
+  const { leads } = req.body as { leads?: Array<Record<string, unknown>> };
+  const count = syncLeadsForCloser(
+    Array.isArray(leads)
+      ? (leads as unknown as Parameters<typeof syncLeadsForCloser>[0])
+      : []
+  );
+  res.json({ ok: true, synced: count });
 });
 
 // WhatsApp QR Code — Conexão direta via escaneamento no celular

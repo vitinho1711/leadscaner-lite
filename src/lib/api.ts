@@ -113,10 +113,32 @@ export async function analyzeClientReply(params: {
   lead: Lead;
   clientReply: string;
   conversations: Conversation[];
+  authorizedPricing?: string;
+  sellerName?: string;
 }): Promise<AlphaReplyAnalysis> {
   return requestJson<AlphaReplyAnalysis>('/api/ai/reply-assistant', {
     method: 'POST',
     body: JSON.stringify(params),
+  });
+}
+
+export async function fetchAlphaCloserStatus(): Promise<import('../types').AlphaCloserStatus> {
+  return requestJson('/api/whatsapp/closer/status');
+}
+
+export async function updateAlphaCloserConfigApi(
+  patch: Partial<import('../types').AlphaCloserConfig>
+): Promise<import('../types').AlphaCloserStatus> {
+  return requestJson('/api/whatsapp/closer/config', {
+    method: 'POST',
+    body: JSON.stringify(patch),
+  });
+}
+
+export async function syncLeadsForCloserApi(leads: Lead[]): Promise<{ ok: boolean; synced: number }> {
+  return requestJson('/api/whatsapp/closer/sync-leads', {
+    method: 'POST',
+    body: JSON.stringify({ leads }),
   });
 }
 
