@@ -644,6 +644,205 @@ function buildLocalFallbackReply(lead: LeadPayload, clientReply: string) {
   };
 }
 
+function renderTemplateTokens(template: string, lead: LeadPayload): string {
+  const nome = lead.company_name.trim();
+  const cidade = lead.city?.trim() || 'sua região';
+  const nicho = (lead.niche || lead.category || 'seu segmento').trim();
+  const contato = lead.contact_name?.trim() || '';
+  const nota =
+    lead.google_rating != null
+      ? `${lead.google_rating} estrelas${lead.google_reviews_count ? ` (${lead.google_reviews_count} avaliações)` : ''}`
+      : 'boa presença no Google';
+
+  return template
+    .replace(/\{\s*empresa\s*\}|\[\s*empresa\s*\]/gi, nome)
+    .replace(/\{\s*cidade\s*\}|\[\s*cidade\s*\]/gi, cidade)
+    .replace(/\{\s*(nicho|segmento)\s*\}|\[\s*(nicho|segmento)\s*\]/gi, nicho)
+    .replace(/\{\s*(contato|nome)\s*\}|\[\s*(contato|nome)\s*\]/gi, contato)
+    .replace(/\{\s*nota\s*\}|\[\s*nota\s*\]/gi, nota)
+    .replace(/\s+([,!.?])/g, '$1')
+    .replace(/[ \t]{2,}/g, ' ')
+    .trim();
+}
+
+function applyNaturalSynonymVariant(text: string, variantIdx: number): string {
+  const greetingRe = /^(ol[aá]|oi|opa|e\s*a[ií]|bom\s*dia|boa\s*tarde|boa\s*noite)([,!.\s]*(tudo\s*(bem|certo|joia|ótimo|otimo)\??)?)?/i;
+  const greetings = [
+    'Olá, tudo bem?',
+    'Oi, tudo certo por aí?',
+    'Opa, tudo bem?',
+    'Olá! Tudo joia?',
+    'Oi! Como vai?',
+  ];
+
+  let out = text.trim();
+  if (variantIdx > 0 && greetingRe.test(out)) {
+    out = out.replace(greetingRe, greetings[variantIdx % greetings.length] + ' ');
+  } else if (variantIdx === 2 && !greetingRe.test(out)) {
+    out = `Opa, tudo bem? ${out}`;
+  } else if (variantIdx === 4 && !greetingRe.test(out)) {
+    out = `Oi, tudo certo? ${out}`;
+  }
+
+  const swaps: Array<Array<[RegExp, string]>> = [
+    [],
+    [
+      [/\bnotei que\b/gi, 'reparei que'],
+      [/\bposso\b/gi, 'consigo'],
+      [/\bsem compromisso\b/gi, 'sem custo nem compromisso'],
+      [/\bainda não têm\b/gi, 'ainda não possuem'],
+      [/\bainda não tem\b/gi, 'ainda não possui'],
+    ],
+    [
+      [/\bencontrei\b/gi, 'vi'],
+      [/\btrabalho\b/gi, 'atuo'],
+      [/\bmontar\b/gi, 'preparar'],
+      [/\bfaz sentido\b/gi, 'acha que vale a pena'],
+    ],
+    [
+      [/\bvi a\b/gi, 'achei a'],
+      [/\bvi o\b/gi, 'achei o'],
+      [/\bnotei que\b/gi, 'percebi que'],
+      [/\bte mostrar\b/gi, 'te enviar'],
+      [/\bprévia gratuita\b/gi, 'demonstração gratuita'],
+    ],
+    [
+      [/\bainda não têm\b/gi, 'ainda não contam com'],
+      [/\bainda não tem\b/gi, 'ainda não conta com'],
+      [/\bposso montar\b/gi, 'se você topar, eu preparo'],
+      [/\bo que acha\b/gi, 'pode ser'],
+    ],
+  ];
+
+  for (const [pattern, replacement] of swaps[variantIdx % swaps.length]) {
+    out = out.replace(pattern, (match) => {
+      const startsUpper = match.charAt(0) === match.charAt(0).toUpperCase() && match.charAt(0) !== match.charAt(0).toLowerCase();
+      return startsUpper ? replacement.charAt(0).toUpperCase() + replacement.slice(1) : replacement;
+    });
+  }
+
+  return out.replace(/[ \t]{2,}/g, ' ').trim();
+}
+
+function buildCustomTemplateFallbackOutreach(
+  lead: LeadPayload,
+  messageTemplate: string,
+  reason: string
+) {
+  const pb = detectSegmentPlaybook(lead);
+  const nome = lead.company_name.trim();
+  const local = lead.city ? ` em ${lead.city}` : '';
+  const rendered = renderTemplateTokens(messageTemplate, lead);
+  const hasCompanyMention = rendered.toLowerCase().includes(nome.toLowerCase());
+  const templateHasUrl = /https?:\/\/|www\./i.test(messageTemplate);
+
+  const ensureCompany = (text: string, idx: number): string => {
+    const base = templateHasUrl ? text : stripUrlsFromOpening(text);
+    if (hasCompanyMention) return base;
+    const bridges = [
+      `Vi a ${nome}${local} no Google — ${base.charAt(0).toLowerCase()}${base.slice(1)}`,
+      `Sobre a ${nome}${local}: ${base}`,
+      `${base} (falo pensando especificamente na ${nome}${local})`,
+      `Olá! Estava olhando a ${nome}${local}. ${base}`,
+      `${base} — vi o perfil da ${nome}${local} agora há pouco.`,
+    ];
+    return bridges[idx % bridges.length];
+  };
+
+  const keysOrder: AlphaApproachKey[] = [
+    'curiosidade',
+    'diagnostico',
+    'oportunidade',
+    'beneficio',
+    'consultiva',
+  ];
+
+  const customTitles: Record<AlphaApproachKey, string> = {
+    curiosidade: 'VARIAÇÃO 1 — Fiel ao seu modelo',
+    diagnostico: 'VARIAÇÃO 2 — Natural e fluida',
+    oportunidade: 'VARIAÇÃO 3 — Tom direto',
+    beneficio: 'VARIAÇÃO 4 — Foco em valor',
+    consultiva: 'VARIAÇÃO 5 — Conversacional leve',
+  };
+
+  const seed = hashLeadSeed(`${nome}|${lead.city || ''}|${lead.phone || ''}|${messageTemplate.slice(0, 40)}`);
+  const textos: Record<AlphaApproachKey, string> = {
+    curiosidade: ensureCompany(applyNaturalSynonymVariant(rendered, 0), 0),
+    diagnostico: ensureCompany(applyNaturalSynonymVariant(rendered, 1), 1),
+    oportunidade: ensureCompany(applyNaturalSynonymVariant(rendered, 2), 2),
+    beneficio: ensureCompany(applyNaturalSynonymVariant(rendered, 3), 3),
+    consultiva: ensureCompany(applyNaturalSynonymVariant(rendered, 4), 4),
+  };
+
+  const bestKey = keysOrder[seed % keysOrder.length];
+
+  const abordagens = keysOrder.map((key) => {
+    const mensagem = textos[key];
+    const isBest = key === bestKey;
+    const pontuacao = {
+      personalizacao: 18 + (lead.city ? 1 : 0),
+      relevancia: 18,
+      naturalidade: 14,
+      curiosidade: 13 + (isBest ? 1 : 0),
+      clareza: 9,
+      potencial_resposta: 9,
+      cta: 9,
+      total: 0,
+    };
+    pontuacao.total =
+      pontuacao.personalizacao +
+      pontuacao.relevancia +
+      pontuacao.naturalidade +
+      pontuacao.curiosidade +
+      pontuacao.clareza +
+      pontuacao.potencial_resposta +
+      pontuacao.cta;
+
+    return {
+      key,
+      titulo: customTitles[key],
+      mensagem,
+      palavras: countWords(mensagem),
+      revisada: false,
+      pontuacao,
+    };
+  });
+
+  const follow_ups = {
+    primeiro: `Oi! Passando só para ver se você conseguiu ler a mensagem que mandei sobre a ${nome}. Faz sentido falarmos rapidinho?`,
+    segundo: `Olá! Lembrei da ${nome}${local} — se ainda fizer sentido testar aquela ideia que comentei, me dá um toque que eu preparo rapidinho.`,
+    terceiro: `Oi! Sem querer tomar seu tempo: posso deixar pronta ${pb.exemploPrev} para a ${nome} sem compromisso, só para você dar uma olhada?`,
+    ultimo: `Olá! Imagino que a rotina na ${nome} esteja corrida. Vou encerrar por aqui para não incomodar, mas se um dia quiser retomar é só chamar. Sucesso!`,
+  };
+
+  const oportunidade = `Variações geradas automaticamente a partir do seu estilo de mensagem personalizado para ${nome}${local}.`;
+
+  return {
+    empresa: nome,
+    segmento: pb.segmento,
+    analise: `Modo Estilo Personalizado ativo: 5 variações naturais criadas a partir do seu modelo base para ${nome}${local} (alternando aberturas e expressões para evitar repetição no WhatsApp). Fallback local acionado: ${reason.slice(0, 100)}`,
+    oportunidade_identificada: oportunidade,
+    servico_recomendado: pb.servico,
+    tecnica_escolhida: 'Variação automática do modelo do usuário',
+    melhor_abordagem_key: bestKey,
+    melhor_abordagem_justificativa:
+      'Preserva 100% o estilo, o tom e a proposta da sua mensagem modelo com fraseado único para este lead.',
+    proximo_passo: 'Aguardar resposta do lead e conduzir para a demonstração/reunião.',
+    abordagens,
+    follow_ups,
+    opportunity_summary: oportunidade,
+    provider: 'alpha-vortex-local',
+    model: 'variacao-modelo-usuario',
+    messages: {
+      curiosidade: textos.curiosidade,
+      problema_oportunidade: textos.oportunidade,
+      consultiva: textos.consultiva,
+      follow_up_1: follow_ups.primeiro,
+      follow_up_2: follow_ups.segundo,
+    },
+  };
+}
+
 function clampScore(val: unknown, max: number, fallback: number): number {
   const n = Number(val);
   if (Number.isNaN(n)) return fallback;
@@ -658,17 +857,47 @@ const DEFAULT_TITLES: Record<AlphaApproachKey, string> = {
   consultiva: 'ABORDAGEM 5 — Consultiva',
 };
 
+const CUSTOM_TEMPLATE_TITLES: Record<AlphaApproachKey, string> = {
+  curiosidade: 'VARIAÇÃO 1 — Fiel ao seu modelo',
+  diagnostico: 'VARIAÇÃO 2 — Abertura alternativa',
+  oportunidade: 'VARIAÇÃO 3 — Tom mais direto',
+  beneficio: 'VARIAÇÃO 4 — Foco no benefício',
+  consultiva: 'VARIAÇÃO 5 — Conversacional leve',
+};
+
 export async function generateFullOutreach(
   lead: LeadPayload,
   conversations: ConversationItem[] = [],
-  customContext?: string
+  customContext?: string,
+  messageTemplate?: string
 ) {
   const context = buildLeadContext(lead, conversations);
+  const trimmedTemplate = messageTemplate?.trim() || '';
+  const templateHasUrl = /https?:\/\/|www\./i.test(trimmedTemplate);
+
+  const templateInstruction = trimmedTemplate
+    ? `
+⚠️ MODO MODELO DE MENSAGEM PERSONALIZADO (PRIORIDADE MÁXIMA):
+O usuário definiu o seguinte MODELO / ESTILO DE MENSAGEM BASE:
+"""
+${trimmedTemplate}
+"""
+
+REGRAS OBRIGATÓRIAS PARA ESTE MODO:
+1. TODAS as 5 abordagens no JSON DEVEM ser 5 VARIAÇÕES NATURAIS, AUTÊNTICAS E DISTINTAS ENTRE SI baseadas EXATAMENTE no estilo, tom de voz, estrutura, oferta e chamada para ação desse modelo base do usuário.
+2. Personalize cada variação com os dados reais do lead (substituindo {empresa}, {cidade}, {nicho}, {contato}, {nota} se presentes, ou inserindo organicamente o nome da empresa/cidade/nicho mesmo se não houver chaves).
+3. Varie saudações, conectivos, ordem das ideias e formulação da pergunta final entre as 5 variações para que cada disparo no WhatsApp pareça escrito à mão (evitando texto repetido/spam), SEM perder a ideia, o estilo e o comprimento aproximado do modelo do usuário.
+4. Use estes títulos: "VARIAÇÃO 1 — Fiel ao seu modelo", "VARIAÇÃO 2 — Abertura alternativa", "VARIAÇÃO 3 — Tom mais direto", "VARIAÇÃO 4 — Foco no benefício", "VARIAÇÃO 5 — Conversacional leve".
+5. ${templateHasUrl ? 'Mantenha o link/URL presente no modelo do usuário caso faça sentido.' : 'Não adicione links/URLs que não estejam no modelo do usuário.'}
+6. Os 4 follow-ups também devem continuar a conversa mantendo o mesmo tom e estilo do modelo do usuário.
+`
+    : '';
+
   const prompt = `Execute o protocolo completo do ALPHA PROSPECT AI (ALPHA VORTEX) para a empresa abaixo.
 
 DADOS REAIS DISPONÍVEIS DO LEAD:
 ${context}
-${customContext ? `\nInstrução adicional do vendedor: ${customContext}` : ''}
+${customContext ? `\nInstrução adicional do vendedor: ${customContext}` : ''}${templateInstruction}
 
 Retorne EXATAMENTE este JSON (sem markdown):
 {
@@ -677,15 +906,15 @@ Retorne EXATAMENTE este JSON (sem markdown):
   "analise": "Resumo objetivo da pesquisa separando fatos observados de hipóteses comerciais (sem inventar dados).",
   "oportunidade_identificada": "Oportunidade comercial específica baseada nos fatos observados ou hipótese comercial clara.",
   "servico_recomendado": "Serviço principal da ALPHA VORTEX mais aderente (ex: Site institucional, Cardápio digital, Landing page + agendamento, CRM ou Automação).",
-  "tecnica_escolhida": "Nome de uma das 20 técnicas + justificativa breve de por que ela encaixa melhor neste lead.",
+  "tecnica_escolhida": "Nome da técnica escolhida (ou 'Variação do estilo do usuário' se houver modelo base) + justificativa breve.",
   "melhor_abordagem_key": "curiosidade | diagnostico | oportunidade | beneficio | consultiva",
   "melhor_abordagem_justificativa": "Justificativa objetiva de por que esta é a melhor abordagem para iniciar conversa no WhatsApp.",
   "proximo_passo": "Qual resposta ou ação comercial deve ser buscada após o envio.",
   "abordagens": [
     {
       "key": "curiosidade",
-      "titulo": "ABORDAGEM 1 — Curiosidade",
-      "mensagem": "Mensagem pronta (30 a 65 palavras, sem links, sem vídeos, tom humano brasileiro, CONTEXTO -> CURIOSIDADE -> CONEXÃO -> PERGUNTA -> CTA).",
+      "titulo": "${trimmedTemplate ? CUSTOM_TEMPLATE_TITLES.curiosidade : DEFAULT_TITLES.curiosidade}",
+      "mensagem": "Mensagem pronta, natural em português brasileiro.",
       "revisada": false,
       "pontuacao": {
         "personalizacao": 18,
@@ -699,29 +928,29 @@ Retorne EXATAMENTE este JSON (sem markdown):
     },
     {
       "key": "diagnostico",
-      "titulo": "ABORDAGEM 2 — Diagnóstico",
-      "mensagem": "Estrutura e argumento diferentes focados em descobrir como resolvem o processo hoje.",
+      "titulo": "${trimmedTemplate ? CUSTOM_TEMPLATE_TITLES.diagnostico : DEFAULT_TITLES.diagnostico}",
+      "mensagem": "Segunda variação com abertura e construção diferentes.",
       "revisada": false,
       "pontuacao": { "personalizacao": 17, "relevancia": 18, "naturalidade": 13, "curiosidade": 13, "clareza": 9, "potencial_resposta": 8, "cta": 9 }
     },
     {
       "key": "oportunidade",
-      "titulo": "ABORDAGEM 3 — Oportunidade",
-      "mensagem": "Estrutura diferente destacando uma oportunidade real que podem explorar.",
+      "titulo": "${trimmedTemplate ? CUSTOM_TEMPLATE_TITLES.oportunidade : DEFAULT_TITLES.oportunidade}",
+      "mensagem": "Terceira variação com ritmo diferente e bem natural.",
       "revisada": false,
       "pontuacao": { "personalizacao": 18, "relevancia": 18, "naturalidade": 13, "curiosidade": 13, "clareza": 9, "potencial_resposta": 9, "cta": 8 }
     },
     {
       "key": "beneficio",
-      "titulo": "ABORDAGEM 4 — Benefício",
-      "mensagem": "Estrutura diferente mostrando melhoria prática real (sem inventar números).",
+      "titulo": "${trimmedTemplate ? CUSTOM_TEMPLATE_TITLES.beneficio : DEFAULT_TITLES.beneficio}",
+      "mensagem": "Quarta variação destacando o ganho prático.",
       "revisada": false,
       "pontuacao": { "personalizacao": 17, "relevancia": 17, "naturalidade": 13, "curiosidade": 12, "clareza": 9, "potencial_resposta": 8, "cta": 9 }
     },
     {
       "key": "consultiva",
-      "titulo": "ABORDAGEM 5 — Consultiva",
-      "mensagem": "Conversa consultiva inteligente, sem pressão, abrindo espaço para prévia gratuita.",
+      "titulo": "${trimmedTemplate ? CUSTOM_TEMPLATE_TITLES.consultiva : DEFAULT_TITLES.consultiva}",
+      "mensagem": "Quinta variação com tom consultivo e leve.",
       "revisada": false,
       "pontuacao": { "personalizacao": 18, "relevancia": 18, "naturalidade": 14, "curiosidade": 13, "clareza": 9, "potencial_resposta": 9, "cta": 9 }
     }
@@ -743,6 +972,13 @@ Retorne EXATAMENTE este JSON (sem markdown):
     const e = err as Error & { code?: string };
     if (e.code === 'MISSING_API_KEY') throw err;
     console.warn(`[AI Outreach] Fallback local ativado (${e.message?.slice(0, 140)})`);
+    if (trimmedTemplate) {
+      return buildCustomTemplateFallbackOutreach(
+        lead,
+        trimmedTemplate,
+        e.message || 'cota da IA indisponível'
+      );
+    }
     return buildLocalFallbackOutreach(lead, e.message || 'cota da IA indisponível');
   }
 
@@ -758,9 +994,12 @@ Retorne EXATAMENTE este JSON (sem markdown):
     'consultiva',
   ];
 
+  const titlesMap = trimmedTemplate ? CUSTOM_TEMPLATE_TITLES : DEFAULT_TITLES;
+
   const abordagens = keysOrder.map((key) => {
     const found = rawApproaches.find((item) => String(item.key || '').toLowerCase() === key) || {};
-    const mensagem = stripUrlsFromOpening(String(found.mensagem || ''));
+    const rawMsg = String(found.mensagem || '').trim();
+    const mensagem = templateHasUrl ? rawMsg : stripUrlsFromOpening(rawMsg);
     const sc = (found.pontuacao || {}) as Record<string, unknown>;
     const personalizacao = clampScore(sc.personalizacao, 20, 17);
     const relevancia = clampScore(sc.relevancia, 20, 17);
@@ -774,7 +1013,7 @@ Retorne EXATAMENTE este JSON (sem markdown):
 
     return {
       key,
-      titulo: String(found.titulo || DEFAULT_TITLES[key]),
+      titulo: String(found.titulo || titlesMap[key]),
       mensagem,
       palavras: countWords(mensagem),
       revisada: Boolean(found.revisada) || total < 75,

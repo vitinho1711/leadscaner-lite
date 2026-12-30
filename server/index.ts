@@ -134,7 +134,7 @@ app.post('/api/instagram/lookup', async (req, res) => {
 // ALPHA VORTEX — Gerador de Abordagens e Follow-up Contextual
 app.post('/api/ai/generate-outreach', async (req, res) => {
   try {
-    const { lead, conversations, mode, customContext, followUpStage } = req.body as {
+    const { lead, conversations, mode, customContext, messageTemplate, followUpStage } = req.body as {
       lead?: Record<string, unknown>;
       conversations?: Array<{
         channel: string;
@@ -144,6 +144,7 @@ app.post('/api/ai/generate-outreach', async (req, res) => {
       }>;
       mode?: 'full' | 'followup_contextual';
       customContext?: string;
+      messageTemplate?: string;
       followUpStage?: 'primeiro' | 'segundo' | 'terceiro' | 'ultimo';
     };
 
@@ -166,7 +167,8 @@ app.post('/api/ai/generate-outreach', async (req, res) => {
     const result = await generateFullOutreach(
       lead as unknown as Parameters<typeof generateFullOutreach>[0],
       conversations || [],
-      customContext
+      customContext,
+      messageTemplate
     );
     res.json(result);
   } catch (error) {

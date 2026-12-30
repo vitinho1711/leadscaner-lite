@@ -4,6 +4,7 @@ import {
   Award,
   Check,
   Copy,
+  FileText,
   Loader2,
   MessageCircle,
   RefreshCw,
@@ -12,6 +13,7 @@ import {
   Settings,
   Sparkles,
   Star,
+  Trash2,
 } from 'lucide-react';
 import { InstagramIcon } from '../components/ui/Icons';
 import { useApp } from '../context/AppContext';
@@ -22,6 +24,12 @@ import {
   sendWhatsAppMessageApi,
 } from '../lib/api';
 import { SOURCE_LABELS, STAGE_MAP } from '../lib/constants';
+import {
+  EXAMPLE_MESSAGE_TEMPLATES,
+  getSavedMessageTemplate,
+  MESSAGE_TEMPLATE_VARIABLES,
+  saveMessageTemplate,
+} from '../lib/messageTemplate';
 import { buildInstagramUrl, buildWhatsAppUrl, formatDateTime } from '../lib/utils';
 import type { AlphaApproachItem, AlphaApproachKey, GeneratedOutreachBundle } from '../types';
 
@@ -42,6 +50,15 @@ export const AiOutreachPage: React.FC = () => {
   const [leadSearch, setLeadSearch] = useState('');
   const [onlyWithoutSite, setOnlyWithoutSite] = useState(true);
   const [customContext, setCustomContext] = useState('');
+  const [messageTemplate, setMessageTemplate] = useState<string>(() => getSavedMessageTemplate());
+  const updateMessageTemplate = (next: string) => {
+    setMessageTemplate(next);
+    saveMessageTemplate(next);
+  };
+  const insertTemplateToken = (token: string) => {
+    const sep = messageTemplate && !/\s$/.test(messageTemplate) ? ' ' : '';
+    updateMessageTemplate(`${messageTemplate}${sep}${token}`);
+  };
   const [qrConnected, setQrConnected] = useState(false);
 
   useEffect(() => {
@@ -109,6 +126,7 @@ export const AiOutreachPage: React.FC = () => {
         lead: selectedLead,
         conversations: leadConversations,
         customContext: customContext.trim() || undefined,
+        messageTemplate: messageTemplate.trim() || undefined,
       });
 
       await saveOutreachMessages(selectedLead.id, [
@@ -452,6 +470,78 @@ export const AiOutreachPage: React.FC = () => {
                         </>
                       )}
                     </button>
+                  </div>
+
+                  {/* Estilo / Modelo de Mensagem do Usuário */}
+                  <div className="rounded-lg border border-[#262A30] bg-[#090A0C]/80 p-3.5 space-y-2.5">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <FileText className="h-3.5 w-3.5 text-[#C5A46D]" />
+                        <span className="text-xs font-medium text-[#F5F5F5]">
+                          Estilo / Modelo de Mensagem (gera 5 variações)
+                        </span>
+                        {messageTemplate.trim() ? (
+                          <span className="inline-flex items-center rounded-full border border-[#4BA36E]/40 bg-[#4BA36E]/12 px-2 py-0.5 text-[10px] font-medium text-[#7FD4A0]">
+                            Ativo
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center rounded-full border border-[#262A30] bg-[#14161A] px-2 py-0.5 text-[10px] text-[#9299A3]">
+                            Opcional
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        {EXAMPLE_MESSAGE_TEMPLATES.map((ex) => (
+                          <button
+                            key={ex.label}
+                            type="button"
+                            onClick={() => updateMessageTemplate(ex.text)}
+                            className="rounded-md border border-[#262A30] bg-[#14161A] px-2 py-1 text-[10px] text-[#9299A3] hover:border-[#C5A46D]/50 hover:text-[#E5C996] transition-colors"
+                          >
+                            Ex: {ex.label}
+                          </button>
+                        ))}
+                        {messageTemplate.trim() && (
+                          <button
+                            type="button"
+                            onClick={() => updateMessageTemplate('')}
+                            className="inline-flex items-center gap-1 rounded-md border border-[#B55D5D]/35 bg-[#B55D5D]/10 px-2 py-1 text-[10px] text-[#DF9494] hover:bg-[#B55D5D]/20 transition-colors"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                            Limpar
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <textarea
+                      rows={3}
+                      value={messageTemplate}
+                      onChange={(e) => updateMessageTemplate(e.target.value)}
+                      placeholder="Cole sua mensagem modelo aqui (ex: Opa, tudo bem? Vi a {empresa} em {cidade}...). O sistema gera 5 variações naturais seguindo o seu estilo e também usa este mesmo modelo no WhatsApp Auto!"
+                      className="w-full rounded-lg border border-[#262A30] bg-[#14161A] px-3 py-2 text-xs text-[#F5F5F5] placeholder:text-[#68707C] focus:border-[#C5A46D] focus:outline-none leading-relaxed resize-y"
+                    />
+
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-[10px] text-[#68707C]">Variáveis opcionais:</span>
+                        {MESSAGE_TEMPLATE_VARIABLES.map((v) => (
+                          <button
+                            key={v.token}
+                            type="button"
+                            onClick={() => insertTemplateToken(v.token)}
+                            title={`Inserir ${v.label}`}
+                            className="rounded border border-[#262A30] bg-[#14161A] px-1.5 py-0.5 text-[10px] font-mono text-[#C5A46D] hover:border-[#C5A46D]/60 transition-colors"
+                          >
+                            +{v.token}
+                          </button>
+                        ))}
+                      </div>
+                      <span className="text-[10px] text-[#68707C]">
+                        Sincronizado com o WhatsApp Auto
+                      </span>
+                    </div>
                   </div>
 
                   <input

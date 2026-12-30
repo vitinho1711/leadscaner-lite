@@ -84,6 +84,7 @@ export async function generateAiOutreach(params: {
   lead: Lead;
   conversations: Conversation[];
   customContext?: string;
+  messageTemplate?: string;
 }): Promise<GeneratedOutreachBundle> {
   return requestJson<GeneratedOutreachBundle>('/api/ai/generate-outreach', {
     method: 'POST',

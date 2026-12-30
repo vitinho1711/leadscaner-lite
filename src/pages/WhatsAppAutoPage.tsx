@@ -4,6 +4,7 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  FileText,
   Loader2,
   MessageCircle,
   Pause,
@@ -15,6 +16,7 @@ import {
   ShieldAlert,
   Smartphone,
   Sparkles,
+  Trash2,
   Unplug,
   Zap,
 } from 'lucide-react';
@@ -30,6 +32,12 @@ import {
   type WhatsAppQrStatus,
 } from '../lib/api';
 import { STAGE_MAP } from '../lib/constants';
+import {
+  EXAMPLE_MESSAGE_TEMPLATES,
+  getSavedMessageTemplate,
+  MESSAGE_TEMPLATE_VARIABLES,
+  saveMessageTemplate,
+} from '../lib/messageTemplate';
 import {
   buildWhatsAppUrl,
   getWhatsAppLaunchMode,
@@ -166,6 +174,18 @@ export const WhatsAppAutoPage: React.FC = () => {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [delaySeconds, setDelaySeconds] = useState(30);
   const [customInstruction, setCustomInstruction] = useState('');
+  const [messageTemplate, setMessageTemplate] = useState<string>(() => getSavedMessageTemplate());
+  const messageTemplateRef = useRef(messageTemplate);
+  const updateMessageTemplate = (next: string) => {
+    setMessageTemplate(next);
+    messageTemplateRef.current = next;
+    saveMessageTemplate(next);
+  };
+  const insertTemplateToken = (token: string) => {
+    const base = messageTemplateRef.current;
+    const sep = base && !/\s$/.test(base) ? ' ' : '';
+    updateMessageTemplate(`${base}${sep}${token}`);
+  };
   const [launchMode, setLaunchMode] = useState<WhatsAppLaunchMode>(() => getWhatsAppLaunchMode());
 
   // Queue runtime state
@@ -281,6 +301,7 @@ export const WhatsAppAutoPage: React.FC = () => {
         lead,
         conversations: leadConvs,
         customContext: customInstruction.trim() || undefined,
+        messageTemplate: messageTemplateRef.current.trim() || undefined,
       });
 
       const best =
@@ -985,6 +1006,78 @@ export const WhatsAppAutoPage: React.FC = () => {
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-12 gap-3 pt-2 border-t border-[#262A30] items-end">
+              {/* Estilo / Modelo de Mensagem do Usuário */}
+              <div className="md:col-span-12 rounded-lg border border-[#262A30] bg-[#090A0C]/80 p-3.5 space-y-2.5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <FileText className="h-3.5 w-3.5 text-[#C5A46D]" />
+                    <label className="text-xs font-medium text-[#F5F5F5]">
+                      Estilo / Modelo de Mensagem (gera variações automáticas)
+                    </label>
+                    {messageTemplate.trim() ? (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-[#4BA36E]/40 bg-[#4BA36E]/12 px-2 py-0.5 text-[10px] font-medium text-[#7FD4A0]">
+                        Ativo — gerando variações do seu modelo
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center rounded-full border border-[#262A30] bg-[#14161A] px-2 py-0.5 text-[10px] text-[#9299A3]">
+                        Opcional (padrão ALPHA AI)
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {EXAMPLE_MESSAGE_TEMPLATES.map((ex) => (
+                      <button
+                        key={ex.label}
+                        type="button"
+                        onClick={() => updateMessageTemplate(ex.text)}
+                        className="rounded-md border border-[#262A30] bg-[#14161A] px-2 py-1 text-[10px] text-[#9299A3] hover:border-[#C5A46D]/50 hover:text-[#E5C996] transition-colors"
+                      >
+                        Ex: {ex.label}
+                      </button>
+                    ))}
+                    {messageTemplate.trim() && (
+                      <button
+                        type="button"
+                        onClick={() => updateMessageTemplate('')}
+                        className="inline-flex items-center gap-1 rounded-md border border-[#B55D5D]/35 bg-[#B55D5D]/10 px-2 py-1 text-[10px] text-[#DF9494] hover:bg-[#B55D5D]/20 transition-colors"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                        Limpar
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <textarea
+                  rows={3}
+                  value={messageTemplate}
+                  onChange={(e) => updateMessageTemplate(e.target.value)}
+                  placeholder="Cole ou escreva aqui o modelo da mensagem que você quer usar. Ex: Opa, tudo bem? Vi a {empresa} em {cidade} no Google e notei que vocês ainda não têm site... A IA vai criar variações naturais diferentes para cada lead seguindo exatamente esse estilo!"
+                  className="w-full rounded-lg border border-[#262A30] bg-[#14161A] px-3 py-2 text-xs text-[#F5F5F5] placeholder:text-[#68707C] focus:border-[#C5A46D] focus:outline-none leading-relaxed resize-y"
+                />
+
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="text-[10px] text-[#68707C]">Variáveis opcionais:</span>
+                    {MESSAGE_TEMPLATE_VARIABLES.map((v) => (
+                      <button
+                        key={v.token}
+                        type="button"
+                        onClick={() => insertTemplateToken(v.token)}
+                        title={`Inserir ${v.label}`}
+                        className="rounded border border-[#262A30] bg-[#14161A] px-1.5 py-0.5 text-[10px] font-mono text-[#C5A46D] hover:border-[#C5A46D]/60 transition-colors"
+                      >
+                        +{v.token}
+                      </button>
+                    ))}
+                  </div>
+                  <span className="text-[10px] text-[#68707C]">
+                    Salvo automaticamente • cada lead recebe uma variação única
+                  </span>
+                </div>
+              </div>
+
               <div className="md:col-span-6">
                 <label className="block text-[11px] text-[#9299A3] mb-1">
                   Instrução extra para a ALPHA PROSPECT AI (opcional)
